@@ -524,6 +524,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .live-track { transition:transform .7s cubic-bezier(.22,.7,.25,1), opacity .2s ease; }
   .live-track.fading { opacity:0; }
   .world-card { position:relative; }
+  .live-co2-toggle { padding:6px 14px; border:1px solid #355777; border-radius:99px; background:#0d1d30; color:#b7d8ee; font-size:clamp(12px,1.2vw,16px); cursor:pointer; }
+  .live-co2-toggle.active { background:#3a3320; border-color:#d8bd83; color:#f0dca8; }
   .world-grip { position:absolute; left:3px; top:3px; width:30px; height:30px; display:grid; place-items:center; border-radius:8px; color:#6f8ca8; font-size:18px; line-height:1; cursor:grab; touch-action:none; user-select:none; z-index:2; }
   .world-grip:hover { color:#e6f3fc; background:#0b1727; }
   .world-card.dragging { opacity:.8; outline:2px solid #e8c97f; transform:scale(1.03); z-index:5; cursor:grabbing; }
@@ -1387,7 +1389,7 @@ function liveSlideMarkup(page, index) {
       : page.metric === 'co2' ? 'ppm'
         : page.metric === 'humidity' ? '%' : escapeLiveHtml(PAYLOAD.units[page.sensor] || '');
     return `<section class="live-page-panel">
-      <div class="live-page-head"><div>${kicker}</div><span class="live-room-footer">Aktuelle Werte je ausgewähltem Raum</span></div>
+      <div class="live-page-head"><div>${kicker}</div><span class="live-room-footer">${page.metric === 'temperature' ? '<button type="button" class="live-co2-toggle" data-co2-toggle>CO₂ einblenden</button> ' : ''}Aktuelle Werte je ausgewähltem Raum</span></div>
       <div class="live-comparison-values" data-comparison-values></div>
       <div class="live-page-chart-wrap"><canvas id="${chartId}" aria-label="${title} aller ausgewählten Räume"></canvas></div>
       <div class="live-page-footer"><span data-live-updated></span><span>${unit} · Verlauf der letzten 24 Stunden</span></div>
@@ -3182,7 +3184,23 @@ function updateLiveAnalysis(slide, module) {
     ? `Letzte Messung · ${formatLiveRoomTime(Math.max(...times))}` : 'Keine Messwerte verfügbar';
 }
 
+const LIVE_CO2_KEY = 'netatmo-live-compare-co2';
+let liveCo2Overlay = (() => { try { return localStorage.getItem(LIVE_CO2_KEY) === '1'; } catch (error) { return false; } })();
+document.addEventListener('click', event => {
+  if (!event.target.closest('[data-co2-toggle]')) return;
+  liveCo2Overlay = !liveCo2Overlay;
+  try { localStorage.setItem(LIVE_CO2_KEY, liveCo2Overlay ? '1' : '0'); } catch (error) { /* egal */ }
+  refreshLiveRoomTemperature();
+});
+
 function updateLiveComparison(slide, page) {
+  const co2On = page.metric === 'temperature' && liveCo2Overlay;
+  const co2Button = slide.querySelector('[data-co2-toggle]');
+  if (co2Button) {
+    co2Button.classList.toggle('active', co2On);
+    co2Button.textContent = co2On ? 'CO₂ ausblenden' : 'CO₂ einblenden';
+    co2Button.setAttribute('aria-pressed', String(co2On));
+  }
   const comparisonValues = slide.querySelector('[data-comparison-values]');
   const series = liveSettings.rooms.map((module, index) => ({
     module,
@@ -3218,6 +3236,13 @@ function updateLiveComparison(slide, page) {
     const valueLabel = document.createElement('strong');
     valueLabel.textContent =
       `${Number(latestValue).toLocaleString('de-DE', { maximumFractionDigits: 1 })} ${unit}`;
+    if (co2On) {
+      const co2Points = getLiveRoomPoints(item.module, 'co2');
+      if (co2Points.length) {
+        valueLabel.textContent += ` · ${Number(co2Points[co2Points.length - 1][1])
+          .toLocaleString('de-DE', { maximumFractionDigits: 0 })} ppm`;
+      }
+    }
     reading.append(roomLabel, valueLabel);
     comparisonValues.appendChild(reading);
     return {
@@ -3248,6 +3273,26 @@ function updateLiveComparison(slide, page) {
         ] : [];
   const chartPoints = series.flatMap(item => item.points
     .filter(([ts]) => ts >= latestTs - LIVE_ROOM_WINDOW_MS));
+  if (co2On) {
+    series.forEach(item => {
+      const co2Points = getLiveRoomPoints(item.module, 'co2')
+        .filter(([ts]) => ts >= latestTs - LIVE_ROOM_WINDOW_MS);
+      if (!co2Points.length) return;
+      datasets.push({
+        label: `${item.module} · CO₂`,
+        data: co2Points.map(([x, y]) => ({ x, y })),
+        yAxisID: 'y2',
+        unitLabel: 'ppm',
+        borderColor: item.color,
+        borderWidth: 2,
+        borderDash: [3, 5],
+        pointRadius: 0,
+        pointHitRadius: 12,
+        tension: .2,
+        fill: false,
+      });
+    });
+  }
   thresholds.forEach(threshold => datasets.push({
     label: threshold.label,
     data: [
@@ -3278,7 +3323,7 @@ function updateLiveComparison(slide, page) {
           titleColor: '#b7d8ee',
           bodyColor: '#a9c9e8',
           callbacks: {
-            label: context => ` ${context.dataset.label}: ${context.parsed.y.toLocaleString('de-DE', { maximumFractionDigits: 1 })} ${unit}`,
+            label: context => ` ${context.dataset.label}: ${context.parsed.y.toLocaleString('de-DE', { maximumFractionDigits: 1 })} ${context.dataset.unitLabel || unit}`,
           },
         },
       },
@@ -3291,6 +3336,17 @@ function updateLiveComparison(slide, page) {
           border: { color: '#294763' },
           ticks: { color: '#7898b6', maxTicksLimit: 8, maxRotation: 0 },
         },
+        ...(co2On ? {
+          y2: {
+            position: 'right', min: 350,
+            grid: { drawOnChartArea: false },
+            border: { color: '#d8bd83' },
+            ticks: {
+              color: '#d8bd83',
+              callback: tick => `${Number(tick).toLocaleString('de-DE', { maximumFractionDigits: 0 })} ppm`,
+            },
+          },
+        } : {}),
         y: {
           ...(page.metric === 'humidity' ? { min: 0, max: 100 } : {}),
           ...(page.metric === 'co2' ? { min: 350 } : {}),
