@@ -546,6 +546,18 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .pc-table th:first-child, .pc-table td:first-child { text-align:left; }
   .pc-table th { color:var(--muted); font-weight:600; }
   .pc-dot { display:inline-block; width:10px; height:10px; margin-right:7px; border-radius:50%; background:var(--c); }
+  .world-views { display:inline-flex; gap:6px; margin-left:12px; vertical-align:middle; }
+  .world-views button { padding:5px 12px; border:1px solid #355777; border-radius:99px; background:#0d1d30; color:#91abc4; font-size:13px; cursor:pointer; }
+  .world-views button.active { background:#183650; border-color:#527fa3; color:#e6f3fc; }
+  .wc-wrap { flex:1; min-height:0; display:flex; flex-direction:column; gap:6px; }
+  .wc-svg { flex:1; min-height:0; width:100%; display:block; }
+  .wc-svg text { font-family:inherit; }
+  .wc-name { fill:#b7d8ee; font-size:12px; font-weight:600; }
+  .wc-time { fill:#e6f3fc; font-size:19px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .wc-sub { fill:#7f9fbc; font-size:10.5px; }
+  .wc-home .wc-name { fill:#e8c97f; }
+  .wc-x { fill:#6f8ca8; font-size:12px; cursor:pointer; }
+  .wc-note { color:#7898b6; font-size:clamp(11px,1.1vw,14px); text-align:center; }
   .live-nav { display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:8px; max-height:96px; overflow-y:auto; }
   .live-nav .live-dot { width:auto; min-width:42px; height:34px; padding:0 12px; border-radius:18px; color:var(--muted); }
   .live-nav .live-dot.active { color:#fff; background:var(--accent); border-color:var(--accent); }
@@ -1603,6 +1615,13 @@ const WORLD_CITIES = [
 ];
 
 const WORLD_HIDDEN_KEY = 'netatmo-live-world-hidden';
+const WORLD_VIEW_KEY = 'netatmo-live-world-view';
+const WORLD_LON = {
+  'Lörrach': 7.66, 'Berlin': 13.4, 'London': -0.13, 'Paris': 2.35, 'Rom': 12.5, 'Jerusalem': 35.2,
+  'Kairo': 31.24, 'Moskau': 37.62, 'Neu-Delhi': 77.2, 'Peking': 116.4, 'Tokio': 139.7,
+  'Canberra': 149.13, 'Brasília': -47.9, 'Washington D.C.': -77.04, 'Indianapolis': -86.16,
+  'San Francisco': -122.42,
+};
 function loadWorldHidden() {
   try {
     const saved = JSON.parse(localStorage.getItem(WORLD_HIDDEN_KEY) || '[]');
@@ -1610,16 +1629,87 @@ function loadWorldHidden() {
   } catch (error) { return []; }
 }
 let worldHidden = loadWorldHidden();
+let worldView = (() => {
+  try { return localStorage.getItem(WORLD_VIEW_KEY) === 'cards' ? 'cards' : 'curve'; }
+  catch (error) { return 'curve'; }
+})();
 function saveWorldHidden() {
   try { localStorage.setItem(WORLD_HIDDEN_KEY, JSON.stringify(worldHidden)); } catch (error) { /* egal */ }
 }
 
-function worldMarkup() {
+/* Kurven-Geometrie (viewBox-Einheiten) */
+const WC = { x0: 24, w: 952, amp: 56, laneH: 32, labelW: 78 };
+const wcX = lon => WC.x0 + (lon + 180) / 360 * WC.w;
+
+function worldCurveLayout(visible) {
+  const items = visible.map(([city, i]) => ({ city, i, x: wcX(WORLD_LON[city[0]]), lane: 0 }))
+    .sort((a, b) => a.x - b.x);
+  const lastRight = [];
+  items.forEach(item => {
+    item.lx = Math.min(Math.max(item.x, WC.x0 + WC.labelW / 2), WC.x0 + WC.w - WC.labelW / 2);
+    let lane = lastRight.findIndex(right => item.lx - WC.labelW / 2 >= right + 4);
+    if (lane < 0) { lane = lastRight.length; lastRight.push(0); }
+    lastRight[lane] = item.lx + WC.labelW / 2;
+    item.lane = lane;
+  });
+  const lanes = Math.max(1, lastRight.length);
+  const y0 = 6 + lanes * WC.laneH + 18 + WC.amp;   // Horizont
+  return { items, lanes, y0, height: y0 + WC.amp + 34 };
+}
+
+function worldCurveMarkup(visible) {
+  if (!visible.length) {
+    return '<div class="world-empty" style="flex:1">Alle Städte sind ausgeblendet – unten wieder einblenden.</div>';
+  }
+  const { items, y0, height } = worldCurveLayout(visible);
+  const top = y0 - WC.amp, bottom = y0 + WC.amp;
+  const grid = [-150, -120, -90, -60, -30, 0, 30, 60, 90, 120, 150].map(lon =>
+    `<line x1="${wcX(lon).toFixed(1)}" y1="${top - 6}" x2="${wcX(lon).toFixed(1)}" y2="${bottom + 6}" stroke="#1d3550" stroke-width="1"/>`).join('');
+  const cities = items.map(item => {
+    const [name, , home] = item.city;
+    const ly = 10 + item.lane * WC.laneH;
+    return `<g data-wc="${item.i}" class="${home ? 'wc-home' : ''}">
+      <line data-wc-line x1="${item.x.toFixed(1)}" y1="${ly + 30}" x2="${item.x.toFixed(1)}" y2="${y0}" stroke="#4a6d8c" stroke-width="1"/>
+      <circle data-wc-dot cx="${item.x.toFixed(1)}" cy="${y0}" r="6.5" fill="#f2c14e" stroke="#0b1727" stroke-width="2"/>
+      <text class="wc-name" x="${item.lx.toFixed(1)}" y="${ly + 10}" text-anchor="middle">${escapeLiveHtml(name.replace(' D.C.', ''))}</text>
+      <text class="wc-time" data-wc-time x="${item.lx.toFixed(1)}" y="${ly + 27}" text-anchor="middle">--:--</text>
+      <g data-world-hide="${escapeLiveHtml(name)}" role="button" aria-label="${escapeLiveHtml(name)} ausblenden">
+        <circle cx="${(item.lx + WC.labelW / 2 + 1).toFixed(1)}" cy="${ly + 6}" r="11" fill="transparent"/>
+        <text class="wc-x" x="${(item.lx + WC.labelW / 2 + 1).toFixed(1)}" y="${ly + 10}" text-anchor="middle">✕</text>
+      </g></g>`;
+  }).join('');
+  return `<div class="wc-wrap">
+    <svg class="wc-svg" viewBox="0 0 1000 ${height}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Weltzeit auf der Tageskurve der Sonne">
+      <defs><linearGradient id="wcFill" gradientUnits="userSpaceOnUse" x1="0" y1="${top}" x2="0" y2="${bottom}">
+        <stop offset="0" stop-color="#f2c14e" stop-opacity=".45"/><stop offset=".5" stop-color="#f2c14e" stop-opacity=".08"/>
+        <stop offset=".5" stop-color="#3a5f8a" stop-opacity=".12"/><stop offset="1" stop-color="#3a5f8a" stop-opacity=".45"/></linearGradient></defs>
+      <rect x="${WC.x0}" y="${top - 6}" width="${WC.w}" height="${2 * WC.amp + 12}" rx="10" fill="#0c1c2d"/>
+      <rect data-wc-night="0" y="${top - 6}" height="${2 * WC.amp + 12}" fill="#02060f" opacity=".55"/>
+      <rect data-wc-night="1" y="${top - 6}" height="${2 * WC.amp + 12}" fill="#02060f" opacity=".55"/>
+      ${grid}
+      <line x1="${WC.x0}" y1="${y0}" x2="${WC.x0 + WC.w}" y2="${y0}" stroke="#527fa3" stroke-width="1.5" stroke-dasharray="6 5"/>
+      <path data-wc-area fill="url(#wcFill)" d=""/>
+      <path data-wc-curve fill="none" stroke="#f2c14e" stroke-width="3" d=""/>
+      <g data-wc-sun><circle r="26" fill="#f2c14e" opacity=".22"/><circle r="15" fill="#f6cf6b"/>
+        <g stroke="#f6cf6b" stroke-width="2.5" stroke-linecap="round">${Array.from({ length: 8 }, (_, k) => {
+          const a = k * Math.PI / 4;
+          return `<line x1="${(19 * Math.cos(a)).toFixed(1)}" y1="${(19 * Math.sin(a)).toFixed(1)}" x2="${(25 * Math.cos(a)).toFixed(1)}" y2="${(25 * Math.sin(a)).toFixed(1)}"/>`;
+        }).join('')}</g></g>
+      <g data-wc-moon><circle r="12" fill="#dfe6f2"/><circle cx="5" cy="-3" r="10" fill="#0c1c2d"/></g>
+      <text x="${WC.x0 + 8}" y="${bottom + 24}" fill="#7898b6" font-size="11">180° W</text>
+      <text x="${wcX(0)}" y="${bottom + 24}" fill="#7898b6" font-size="11" text-anchor="middle">0°</text>
+      <text x="${WC.x0 + WC.w - 8}" y="${bottom + 24}" fill="#7898b6" font-size="11" text-anchor="end">180° O</text>
+      ${cities}
+    </svg>
+    <div class="wc-note">☀ Die Sonne steht gerade über <b data-wc-sunlon></b> · dunkle Fläche = Nacht · Punkte zeigen, wo die Städte zur Sonne liegen (schematisch)</div>
+  </div>`;
+}
+
+function worldCardsMarkup(visible) {
   const ticks = Array.from({ length: 12 }, (_, i) => {
     const a = i * 30 * Math.PI / 180;
     return `<line class="tick" x1="${(50 + 40 * Math.sin(a)).toFixed(1)}" y1="${(50 - 40 * Math.cos(a)).toFixed(1)}" x2="${(50 + 46 * Math.sin(a)).toFixed(1)}" y2="${(50 - 46 * Math.cos(a)).toFixed(1)}"/>`;
   }).join('');
-  const visible = WORLD_CITIES.map((city, i) => [city, i]).filter(([city]) => !worldHidden.includes(city[0]));
   const n = visible.length;
   const cols = n <= 1 ? 1 : n <= 3 ? n : n <= 4 ? 2 : n <= 9 ? 3 : 4;
   const scale = n <= 1 ? 1.8 : n <= 4 ? 1.4 : n <= 6 ? 1.2 : n <= 9 ? 1.1 : 1;
@@ -1630,15 +1720,22 @@ function worldMarkup() {
         <div class="world-time" data-w="time">--:--</div><div class="world-sub" data-w="sub"></div></div>
       <button type="button" class="world-x" data-world-hide="${escapeLiveHtml(name)}" aria-label="${escapeLiveHtml(name)} ausblenden">✕</button>
     </div>`).join('');
+  return `<div class="world-grid" style="--cols:${cols};--ws:${scale}">${cards || '<div class="world-empty">Alle Städte sind ausgeblendet – unten wieder einblenden.</div>'}</div>`;
+}
+
+function worldMarkup() {
+  const visible = WORLD_CITIES.map((city, i) => [city, i]).filter(([city]) => !worldHidden.includes(city[0]));
   const hiddenBar = worldHidden.length
     ? `<div class="world-hidden"><span>Ausgeblendet:</span>${worldHidden.map(name =>
       `<button type="button" data-world-show="${escapeLiveHtml(name)}">+ ${escapeLiveHtml(name)}</button>`).join('')}
         <button type="button" data-world-show="*">Alle einblenden</button></div>`
     : '';
   return `<section class="live-page-panel world-panel">
-    <div class="live-page-head"><div><div class="live-room-kicker"></div><h2>Weltzeit</h2></div>
+    <div class="live-page-head"><div><div class="live-room-kicker"></div><h2>Weltzeit<span class="world-views">
+        <button type="button" data-world-view="curve" class="${worldView === 'curve' ? 'active' : ''}">Sonnenkurve</button>
+        <button type="button" data-world-view="cards" class="${worldView === 'cards' ? 'active' : ''}">Karten</button></span></h2></div>
       <span class="live-room-footer">Zeitunterschied zu Lörrach · ✕ blendet eine Stadt aus</span></div>
-    <div class="world-grid" style="--cols:${cols};--ws:${scale}">${cards || '<div class="world-empty">Alle Städte sind ausgeblendet – unten wieder einblenden.</div>'}</div>
+    ${worldView === 'curve' ? worldCurveMarkup(visible) : worldCardsMarkup(visible)}
     ${hiddenBar}
   </section>`;
 }
@@ -1647,8 +1744,12 @@ function attachWorldHandlers(slide) {
   slide.addEventListener('click', event => {
     const hide = event.target.closest('[data-world-hide]');
     const show = event.target.closest('[data-world-show]');
-    if (!hide && !show) return;
-    if (hide) {
+    const view = event.target.closest('[data-world-view]');
+    if (!hide && !show && !view) return;
+    if (view) {
+      worldView = view.dataset.worldView;
+      try { localStorage.setItem(WORLD_VIEW_KEY, worldView); } catch (error) { /* egal */ }
+    } else if (hide) {
       if (!worldHidden.includes(hide.dataset.worldHide)) worldHidden.push(hide.dataset.worldHide);
     } else if (show.dataset.worldShow === '*') {
       worldHidden = [];
@@ -1657,8 +1758,6 @@ function attachWorldHandlers(slide) {
     }
     saveWorldHidden();
     slide.innerHTML = worldMarkup();
-    const kicker = slide.querySelector('.live-room-kicker');
-    if (kicker) kicker.textContent = '';
     updateWorld(slide);
   });
 }
@@ -1680,6 +1779,53 @@ function updateWorld(slide) {
     const hh = card.querySelector('.hh'), mm = card.querySelector('.mm');
     hh.style.transform = `rotate(${((q.hour % 12) + q.minute / 60) * 30}deg)`;
     mm.style.transform = `rotate(${(q.minute + q.second / 60) * 6}deg)`;
+  });
+  const svg = slide.querySelector('.wc-svg');
+  if (!svg) return;
+  const utcHours = now.getUTCHours() + now.getUTCMinutes() / 60 + now.getUTCSeconds() / 3600;
+  let sunLon = (12 - utcHours) * 15;
+  sunLon = ((sunLon + 540) % 360) - 180;
+  const first = svg.querySelector('[data-wc]');
+  const lines = svg.querySelectorAll('[data-wc]');
+  const y0 = +svg.querySelector('line[stroke-dasharray]').getAttribute('y1');
+  const cosAt = lon => Math.cos((lon - sunLon) * Math.PI / 180);
+  let d = '';
+  for (let lon = -180; lon <= 180; lon += 3) {
+    d += `${d ? 'L' : 'M'}${wcX(lon).toFixed(1)} ${(y0 - WC.amp * cosAt(lon)).toFixed(1)}`;
+  }
+  svg.querySelector('[data-wc-curve]').setAttribute('d', d);
+  svg.querySelector('[data-wc-area]').setAttribute('d',
+    `${d}L${wcX(180).toFixed(1)} ${y0}L${wcX(-180).toFixed(1)} ${y0}Z`);
+  svg.querySelector('[data-wc-sun]').setAttribute('transform',
+    `translate(${wcX(sunLon).toFixed(1)} ${y0 - WC.amp})`);
+  let moonLon = sunLon + 180; if (moonLon > 180) moonLon -= 360;
+  svg.querySelector('[data-wc-moon]').setAttribute('transform',
+    `translate(${wcX(moonLon).toFixed(1)} ${y0 + WC.amp})`);
+  // Nachtseite: Längen von sunLon+90 bis sunLon+270
+  let nightStart = sunLon + 90; if (nightStart > 180) nightStart -= 360;
+  const nightEnd = nightStart + 180;
+  const rects = svg.querySelectorAll('[data-wc-night]');
+  const setRect = (rect, from, to) => {
+    rect.setAttribute('x', wcX(from).toFixed(1));
+    rect.setAttribute('width', Math.max(0, wcX(to) - wcX(from)).toFixed(1));
+  };
+  if (nightEnd <= 180) { setRect(rects[0], nightStart, nightEnd); setRect(rects[1], 0, 0); }
+  else { setRect(rects[0], nightStart, 180); setRect(rects[1], -180, nightEnd - 360); }
+  const lonText = `${Math.abs(Math.round(sunLon))}° ${sunLon >= 0 ? 'O' : 'W'}`;
+  const noteEl = slide.querySelector('[data-wc-sunlon]');
+  if (noteEl) noteEl.textContent = lonText;
+  const homeParts = zonedParts(now, HOME_TZ);
+  lines.forEach(group => {
+    const [name, tz] = WORLD_CITIES[+group.dataset.wc];
+    const q = zonedParts(now, tz);
+    const y = y0 - WC.amp * cosAt(WORLD_LON[name]);
+    const day = cosAt(WORLD_LON[name]) > 0;
+    group.querySelector('[data-wc-dot]').setAttribute('cy', y.toFixed(1));
+    group.querySelector('[data-wc-dot]').setAttribute('fill', day ? '#f2c14e' : '#6fa3d8');
+    group.querySelector('[data-wc-line]').setAttribute('y2', y.toFixed(1));
+    const other = q.day !== homeParts.day
+      ? ' ' + WEEKDAYS[new Date(Date.UTC(q.year, q.month - 1, q.day)).getUTCDay()].slice(0, 2) : '';
+    group.querySelector('[data-wc-time]').textContent = `${pad2(q.hour)}:${pad2(q.minute)}${other}`;
   });
 }
 
