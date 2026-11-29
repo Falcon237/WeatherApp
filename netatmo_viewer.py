@@ -1029,6 +1029,42 @@ function scheduleLiveAdvance() {
   liveTimer = setTimeout(() => showLivePage(livePage + 1), liveIntervalMs);
 }
 
+const LIVE_RESUME_KEY = 'netatmo-live-resume';
+function saveLiveResume() {
+  try {
+    const page = livePages[livePage];
+    sessionStorage.setItem(LIVE_RESUME_KEY, JSON.stringify({
+      key: page ? livePageKey(page) : null,
+      paused: livePaused,
+      fullscreen: document.body.classList.contains('live-fullscreen'),
+      ts: Date.now(),
+    }));
+  } catch (error) { /* egal */ }
+}
+function restoreLiveResume() {
+  let saved = null;
+  try {
+    saved = JSON.parse(sessionStorage.getItem(LIVE_RESUME_KEY) || 'null');
+    sessionStorage.removeItem(LIVE_RESUME_KEY);
+  } catch (error) { return; }
+  if (!saved || Date.now() - saved.ts > 5 * 60 * 1000) return;
+  const index = livePages.findIndex(page => livePageKey(page) === saved.key);
+  if (index >= 0) {
+    const track = document.getElementById('liveTrack');
+    track.classList.add('dragging');
+    livePage = index;
+    updateLivePage();
+    void track.offsetWidth;
+    track.classList.remove('dragging');
+  }
+  if (saved.paused) { livePaused = true; updateLivePauseUi(); scheduleLiveAdvance(); }
+  if (saved.fullscreen) {
+    // Ein Neuladen beendet das Vollbild; der Browser erlaubt es nur per Berührung wieder.
+    document.getElementById('liveStatus').textContent = 'Seite aktualisiert – einmal tippen für Vollbild.';
+    document.addEventListener('pointerup', () => toggleLiveFullscreen(), { once: true });
+  }
+}
+
 async function checkForUpdatedData() {
   const status = document.getElementById('liveDataStatus');
   const versionUrl = new URL('data-version.json', document.baseURI);
@@ -1043,7 +1079,12 @@ async function checkForUpdatedData() {
       throw new Error('Ungültige Versionsdatei');
     }
     if (published.version !== DATA_VERSION) {
+      if (livePaused) {
+        status.textContent = 'Neue Daten verfügbar – Aktualisierung nach Ende der Pause.';
+        return;
+      }
       status.textContent = 'Neue Netatmo-Daten erkannt; Seite wird aktualisiert.';
+      saveLiveResume();
       const refreshedUrl = new URL(window.location.href);
       refreshedUrl.searchParams.set('dataVersion', published.version);
       window.location.replace(refreshedUrl);
@@ -2143,6 +2184,7 @@ document.addEventListener('fullscreenchange', () => {
   stage.addEventListener('pointerdown', event => {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
     if (event.target.closest('input, button, textarea, select')) return;
+    track.classList.remove('dragging');
     active = true; dragging = false;
     sx = event.clientX; sy = event.clientY; dx = 0; t0 = Date.now(); pid = event.pointerId;
   });
@@ -2183,6 +2225,7 @@ document.addEventListener('fullscreenchange', () => {
   };
   stage.addEventListener('pointerup', finish);
   stage.addEventListener('pointercancel', finish);
+  stage.addEventListener('lostpointercapture', finish);
   document.addEventListener('keydown', event => {
     if (document.getElementById('app-live').hidden) return;
     if (event.target.closest && event.target.closest('input, textarea, select')) return;
@@ -6651,6 +6694,7 @@ window.addEventListener('load', () => {
   catch (error) { applyLiveSelectionState(false); }
   buildLiveSelectors();
   renderLiveCarousel();
+  restoreLiveResume();
   if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
     setInterval(checkForUpdatedData, LIVE_DATA_CHECK_INTERVAL_MS);
   } else {
