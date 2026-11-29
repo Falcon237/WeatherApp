@@ -524,6 +524,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .live-track { transition:transform .7s cubic-bezier(.22,.7,.25,1), opacity .2s ease; }
   .live-track.fading { opacity:0; }
   .world-card { position:relative; }
+  .world-grip { position:absolute; left:3px; top:3px; width:30px; height:30px; display:grid; place-items:center; border-radius:8px; color:#6f8ca8; font-size:18px; line-height:1; cursor:grab; touch-action:none; user-select:none; z-index:2; }
+  .world-grip:hover { color:#e6f3fc; background:#0b1727; }
+  .world-card.dragging { opacity:.8; outline:2px solid #e8c97f; transform:scale(1.03); z-index:5; cursor:grabbing; }
+  .world-views .world-sort { border-color:#e8c97f; color:#e8c97f; }
   .world-x { position:absolute; top:5px; right:6px; width:34px; height:34px; border-radius:50%; border:1px solid transparent; background:transparent; color:#6f8ca8; font-size:18px; line-height:1; cursor:pointer; }
   .world-x:hover, .world-x:active { border-color:#527fa3; color:#e6f3fc; background:#0b1727; }
   .world-hidden { display:flex; flex-wrap:wrap; align-items:center; gap:8px; flex-shrink:0; color:#7898b6; font-size:13px; }
@@ -1674,6 +1678,30 @@ let worldView = (() => {
   try { return localStorage.getItem(WORLD_VIEW_KEY) === 'cards' ? 'cards' : 'curve'; }
   catch (error) { return 'curve'; }
 })();
+const WORLD_ORDER_KEY = 'netatmo-live-world-order';
+let worldOrder = (() => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(WORLD_ORDER_KEY) || 'null');
+    return Array.isArray(saved) ? saved : null;
+  } catch (error) { return null; }
+})();
+function saveWorldOrder() {
+  try {
+    if (worldOrder) localStorage.setItem(WORLD_ORDER_KEY, JSON.stringify(worldOrder));
+    else localStorage.removeItem(WORLD_ORDER_KEY);
+  } catch (error) { /* egal */ }
+}
+/* Standard: nach Zeitzone von West nach Ost (Uhrzeit steigt von Karte zu Karte); sonst eigene Reihenfolge */
+function worldSorted(visible) {
+  const now = new Date();
+  if (worldOrder) {
+    const rank = entry => { const k = worldOrder.indexOf(entry[0][0]); return k < 0 ? 999 : k; };
+    return [...visible].sort((a, b) => rank(a) - rank(b) || a[1] - b[1]);
+  }
+  return [...visible].sort((a, b) =>
+    tzOffsetMinutes(now, a[0][1]) - tzOffsetMinutes(now, b[0][1]) ||
+    (b[0][2] ? 1 : 0) - (a[0][2] ? 1 : 0) || a[1] - b[1]);
+}
 function saveWorldHidden() {
   try { localStorage.setItem(WORLD_HIDDEN_KEY, JSON.stringify(worldHidden)); } catch (error) { /* egal */ }
 }
@@ -1754,7 +1782,8 @@ function worldCardsMarkup(visible) {
   const n = visible.length;
   const cols = n <= 1 ? 1 : n <= 3 ? n : n <= 4 ? 2 : n <= 9 ? 3 : 4;
   const scale = n <= 1 ? 1.8 : n <= 4 ? 1.4 : n <= 6 ? 1.2 : n <= 9 ? 1.1 : 1;
-  const cards = visible.map(([[name, tz, home], i]) => `<div class="world-card${home ? ' home' : ''}" data-world="${i}">
+  const cards = worldSorted(visible).map(([[name, tz, home], i]) => `<div class="world-card${home ? ' home' : ''}" data-world="${i}">
+      <div class="world-grip" data-world-grip title="Ziehen zum Verschieben" aria-label="${escapeLiveHtml(name)} verschieben">⠿</div>
       <svg class="world-clock" viewBox="0 0 100 100" aria-hidden="true"><circle class="face" cx="50" cy="50" r="47"/>${ticks}
         <line class="hand hh" x1="50" y1="50" x2="50" y2="28"/><line class="hand mm" x1="50" y1="50" x2="50" y2="16"/></svg>
       <div class="world-info"><div class="world-city">${escapeLiveHtml(name)}</div>
@@ -1774,15 +1803,58 @@ function worldMarkup() {
   return `<section class="live-page-panel world-panel">
     <div class="live-page-head"><div><div class="live-room-kicker"></div><h2>Weltzeit<span class="world-views">
         <button type="button" data-world-view="curve" class="${worldView === 'curve' ? 'active' : ''}">Sonnenkurve</button>
-        <button type="button" data-world-view="cards" class="${worldView === 'cards' ? 'active' : ''}">Karten</button></span></h2></div>
-      <span class="live-room-footer">Zeitunterschied zu Lörrach · ✕ blendet eine Stadt aus</span></div>
+        <button type="button" data-world-view="cards" class="${worldView === 'cards' ? 'active' : ''}">Karten</button>
+        ${worldView === 'cards' && worldOrder ? '<button type="button" class="world-sort" data-world-sort>↺ Nach Zeit ordnen</button>' : ''}</span></h2></div>
+      <span class="live-room-footer">Zeitunterschied zu Lörrach · ✕ blendet aus${worldView === 'cards' ? ' · ⠿ zum Verschieben ziehen' : ''}</span></div>
     ${worldView === 'curve' ? worldCurveMarkup(visible) : worldCardsMarkup(visible)}
     ${hiddenBar}
   </section>`;
 }
 
 function attachWorldHandlers(slide) {
+  slide.addEventListener('pointerdown', event => {
+    const grip = event.target.closest('[data-world-grip]');
+    if (!grip) return;
+    event.stopPropagation();   // kein Karussell-Wischen
+    event.preventDefault();
+    const card = grip.closest('[data-world]');
+    const grid = card.parentElement;
+    clearTimeout(liveTimer);
+    card.classList.add('dragging');
+    const pid = event.pointerId;
+    const move = e => {
+      if (e.pointerId !== pid) return;
+      const target = document.elementsFromPoint(e.clientX, e.clientY)
+        .map(el => el.closest && el.closest('[data-world]'))
+        .find(el => el && el !== card && el.parentElement === grid);
+      if (!target) return;
+      const cards = [...grid.children];
+      if (cards.indexOf(card) < cards.indexOf(target)) target.after(card); else target.before(card);
+    };
+    const end = e => {
+      if (e && e.pointerId !== pid) return;
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', end);
+      document.removeEventListener('pointercancel', end);
+      card.classList.remove('dragging');
+      worldOrder = [...grid.querySelectorAll('[data-world]')].map(c => WORLD_CITIES[+c.dataset.world][0]);
+      saveWorldOrder();
+      slide.innerHTML = worldMarkup();
+      updateWorld(slide);
+      scheduleLiveAdvance();
+    };
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', end);
+    document.addEventListener('pointercancel', end);
+  });
   slide.addEventListener('click', event => {
+    if (event.target.closest('[data-world-sort]')) {
+      worldOrder = null;
+      saveWorldOrder();
+      slide.innerHTML = worldMarkup();
+      updateWorld(slide);
+      return;
+    }
     const hide = event.target.closest('[data-world-hide]');
     const show = event.target.closest('[data-world-show]');
     const view = event.target.closest('[data-world-view]');
