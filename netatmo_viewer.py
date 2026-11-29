@@ -453,6 +453,69 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   body.live-fullscreen .live-room-current strong { font-size:clamp(56px,12vh,150px); }
   body.live-fullscreen .live-page-slide { padding:clamp(8px,1.5vw,24px); }
   body.live-fullscreen .live-page-panel { border-radius:0; }
+  .live-stage { touch-action:pan-y; }
+  .live-track.dragging { transition:none; }
+  .live-page-panel, .live-room-panel { isolation:isolate; width:100%; justify-self:stretch; }
+  .live-slide[data-room] .live-page-panel { border-left:clamp(6px,1vw,14px) solid var(--room); background:radial-gradient(ellipse at 80% 0,color-mix(in srgb,var(--room) 22%,#0b1727) 0,transparent 45%),linear-gradient(145deg,#10253b,#0b1727 72%); }
+  .room-watermark { position:absolute; z-index:-1; right:-2%; bottom:-6%; width:min(46vh,40vw); height:min(46vh,40vw); color:var(--room); opacity:.07; pointer-events:none; }
+  .room-watermark svg, .room-badge svg { width:100%; height:100%; fill:none; stroke:currentColor; stroke-width:2.6; stroke-linecap:round; stroke-linejoin:round; }
+  .room-badge { display:inline-flex; align-items:center; gap:clamp(8px,1.2vw,16px); color:var(--room); letter-spacing:.04em; }
+  .room-badge .ic { flex:0 0 auto; width:clamp(34px,4.4vw,64px); height:clamp(34px,4.4vw,64px); padding:clamp(6px,.8vw,11px); border-radius:50%; background:color-mix(in srgb,var(--room) 20%,transparent); border:2px solid var(--room); }
+  .room-badge .nm { font-size:clamp(18px,2.6vw,38px); font-weight:700; text-transform:uppercase; }
+  .live-nav .live-dot { display:inline-flex; align-items:center; gap:6px; }
+  .live-nav .live-dot .ic { width:18px; height:18px; color:var(--room,#78bce4); }
+  .live-nav .live-dot .ic svg { width:100%; height:100%; fill:none; stroke:currentColor; stroke-width:3; stroke-linecap:round; stroke-linejoin:round; }
+  .live-nav .live-dot.active .ic { color:#fff; }
+  .live-exit-fs { display:none; }
+  body.live-fullscreen .live-exit-fs { display:grid; place-items:center; position:fixed; top:10px; right:10px; z-index:60; width:54px; height:54px; border-radius:50%; border:1px solid #527fa3; background:#0b1727d9; color:#c2d9ef; font-size:26px; line-height:1; cursor:pointer; }
+  body.live-fullscreen .live-exit-fs:active { background:var(--accent); }
+  /* Übersicht */
+  .ov-panel, .world-panel { font-size:16px; overflow:auto; }
+  .ov-top { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr); gap:clamp(8px,1.4vw,18px); flex-shrink:0; }
+  .ov-card { display:flex; flex-direction:column; justify-content:center; gap:clamp(4px,.8vh,10px); min-width:0; padding:clamp(10px,1.6vw,22px); border:1px solid #294763; border-radius:14px; background:linear-gradient(145deg,#122b42,#0c1c2d); }
+  .ov-card-title { color:#87a9c8; font-size:clamp(10px,1vw,14px); letter-spacing:.1em; text-transform:uppercase; font-weight:700; }
+  .ov-time { color:#d6ebfa; font-size:clamp(44px,min(10.5vw,17vh),150px); font-weight:300; line-height:.95; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .ov-time small { margin-left:.12em; color:#78a3c6; font-size:.38em; }
+  .ov-weekday { color:#e8c97f; font-size:clamp(20px,3.4vw,48px); font-weight:600; }
+  .ov-date { color:#b7d8ee; font-size:clamp(15px,2.1vw,30px); }
+  .ov-chips { display:flex; flex-wrap:wrap; gap:8px; margin-top:4px; }
+  .ov-chip { padding:5px 12px; border:1px solid #355777; border-radius:99px; background:#0d1d30; color:#91abc4; font-size:clamp(12px,1.4vw,20px); }
+  .ov-chip b { color:#d6ebfa; font-weight:600; }
+  .ov-sun-svg { width:100%; max-height:clamp(60px,12vh,130px); }
+  .ov-rows { display:grid; grid-template-columns:auto 1fr; gap:2px 14px; color:#91abc4; font-size:clamp(12px,1.35vw,19px); }
+  .ov-rows b { color:#d6ebfa; font-weight:600; text-align:right; font-variant-numeric:tabular-nums; }
+  .ov-moon-row { display:flex; align-items:center; gap:clamp(10px,1.5vw,20px); }
+  .ov-moon-svg { flex:0 0 auto; width:clamp(54px,8vw,110px); height:clamp(54px,8vw,110px); }
+  .ov-moon-name { color:#e9e3c8; font-size:clamp(15px,1.9vw,27px); font-weight:600; }
+  .ov-moon-sub { color:#91abc4; font-size:clamp(12px,1.3vw,18px); }
+  .ov-rooms { flex:1; min-height:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:clamp(8px,1.4vw,18px); }
+  .ov-room { display:flex; flex-direction:column; justify-content:center; gap:clamp(4px,.8vh,10px); min-width:0; padding:clamp(10px,1.4vw,20px); border:1px solid #294763; border-left:clamp(5px,.7vw,10px) solid var(--room); border-radius:14px; background:linear-gradient(145deg,color-mix(in srgb,var(--room) 14%,#0f2237),#0c1c2d); }
+  .ov-room-head { display:flex; align-items:center; gap:10px; color:var(--room); font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:clamp(12px,1.5vw,21px); }
+  .ov-room-head .ic { width:clamp(24px,2.6vw,38px); height:clamp(24px,2.6vw,38px); flex:0 0 auto; }
+  .ov-room-head .ic svg { width:100%; height:100%; fill:none; stroke:currentColor; stroke-width:2.6; stroke-linecap:round; stroke-linejoin:round; }
+  .ov-room-temp { color:#d6ebfa; font-size:clamp(32px,5.6vw,80px); line-height:1; font-variant-numeric:tabular-nums; }
+  .ov-room-temp small { margin-left:4px; color:#82a9cc; font-size:.38em; }
+  .ov-room-sub { display:flex; flex-wrap:wrap; gap:4px 16px; color:#91abc4; font-size:clamp(12px,1.35vw,19px); }
+  .ov-room-sub b { color:#d6ebfa; font-weight:600; font-variant-numeric:tabular-nums; }
+  .ov-room-sub .ok b { color:#7fd49a; } .ov-room-sub .warn b { color:#e8c97f; } .ov-room-sub .bad b { color:#ef8f80; }
+  .ov-room-lock { color:#7898b6; font-size:clamp(13px,1.5vw,20px); }
+  /* Weltzeit */
+  .world-grid { flex:1; min-height:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr)); grid-auto-rows:minmax(min-content,1fr); gap:clamp(8px,1.2vw,16px); }
+  .world-card { display:flex; align-items:center; gap:clamp(8px,1.2vw,16px); min-width:0; padding:clamp(8px,1.1vw,16px); border:1px solid #294763; border-radius:14px; background:linear-gradient(145deg,#122b42,#0c1c2d); }
+  .world-card.night { background:linear-gradient(145deg,#0d1830,#070f1e); }
+  .world-card.home { border-color:#e8c97f; }
+  .world-clock { flex:0 0 auto; width:clamp(46px,6.2vw,92px); height:clamp(46px,6.2vw,92px); }
+  .world-clock .face { fill:#0b1727; stroke:#355777; stroke-width:3; }
+  .world-card.night .world-clock .face { fill:#050a14; }
+  .world-clock .tick { stroke:#4a6d8c; stroke-width:2; }
+  .world-clock .hand { stroke:#c2d9ef; stroke-linecap:round; transform-origin:50px 50px; }
+  .world-clock .hh { stroke-width:5; } .world-clock .mm { stroke-width:3.5; }
+  .world-info { min-width:0; display:flex; flex-direction:column; gap:2px; }
+  .world-city { color:#b7d8ee; font-size:clamp(13px,1.6vw,23px); font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .world-card.home .world-city { color:#e8c97f; }
+  .world-time { color:#e6f3fc; font-size:clamp(24px,3.6vw,54px); line-height:1; font-variant-numeric:tabular-nums; }
+  .world-sub { color:#7f9fbc; font-size:clamp(10px,1.1vw,15px); white-space:nowrap; }
+  @media (max-width:800px) { .ov-top { grid-template-columns:1fr; } }
   .live-nav { display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:8px; max-height:96px; overflow-y:auto; }
   .live-nav .live-dot { width:auto; min-width:42px; height:34px; padding:0 12px; border-radius:18px; color:var(--muted); }
   .live-nav .live-dot.active { color:#fff; background:var(--accent); border-color:var(--accent); }
@@ -681,6 +744,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   <div class="live-stage" id="liveStage">
     <div class="live-track" id="liveTrack"></div>
   </div>
+  <button type="button" class="live-exit-fs" id="liveExitFs" aria-label="Vollbild beenden" onclick="toggleLiveFullscreen()">✕</button>
   <div class="live-nav" id="liveNav" aria-label="Karussell-Seiten"></div>
 </section>
 <div class="layout" id="app-data" hidden>
@@ -786,6 +850,8 @@ function loadLiveSettings() {
   const defaults = {
     rooms,
     pages: {
+      overview: true,
+      world: true,
       temperature: true,
       co2: true,
       humidity: true,
@@ -928,6 +994,9 @@ function buildLiveSelectors() {
     pages.appendChild(liveChoice(
       definition.label, 'page', definition.key, Boolean(liveSettings.pages[definition.key])));
   });
+  [['overview', 'Übersicht'], ['world', 'Weltzeit']].forEach(([key, label]) => {
+    pages.appendChild(liveChoice(label, 'page', key, liveSettings.pages[key] !== false));
+  });
   PAYLOAD.sensors.forEach(sensor => {
     if (!isLiveRoomSensor(sensor)) return;
     pages.appendChild(liveChoice(liveSensorLabel(sensor), 'sensor', sensor,
@@ -982,6 +1051,9 @@ function renderLiveCarousel() {
   nav.replaceChildren();
   livePages = [];
 
+  if (liveSettings.pages.overview !== false) {
+    livePages.push({ module: 'Übersicht', type: 'overview', label: 'Übersicht' });
+  }
   liveSettings.rooms.forEach(module => {
     const locked = PAYLOAD.locked_modules?.includes(module) &&
       !PAYLOAD.sensors.some(sensor => PAYLOAD.data[sensor]?.[module]?.length);
@@ -1019,6 +1091,10 @@ function renderLiveCarousel() {
     }
   });
 
+  if (liveSettings.pages.world !== false) {
+    livePages.push({ module: 'Weltzeit', type: 'world', label: 'Weltzeit' });
+  }
+
   if (!livePages.length) {
     const empty = document.createElement('div');
     empty.className = 'live-slide';
@@ -1034,12 +1110,23 @@ function renderLiveCarousel() {
     const slide = document.createElement('article');
     slide.id = `live-slide-${index}`;
     slide.className = `live-slide ${page.type === 'temperature' ? 'live-room-slide' : 'live-page-slide'}`;
+    const roomColorValue = liveRoomColor(page.module);
+    if (roomColorValue) {
+      slide.dataset.room = page.module;
+      slide.style.setProperty('--room', roomColorValue);
+    }
     slide.setAttribute('aria-label', `${page.module} · ${page.label}`);
     slide.dataset.module = page.module;
     slide.dataset.type = page.type;
     if (page.sensor) slide.dataset.sensor = page.sensor;
     slide.innerHTML = liveSlideMarkup(page, index);
-    slide.querySelector('.live-room-kicker').textContent = page.module;
+    const kicker = slide.querySelector('.live-room-kicker');
+    if (kicker && roomColorValue) kicker.innerHTML = liveRoomBadge(page.module);
+    if (roomColorValue) {
+      const panel = slide.querySelector('.live-page-panel');
+      if (panel) panel.insertAdjacentHTML('afterbegin',
+        `<div class="room-watermark" aria-hidden="true">${liveRoomIcon(page.module)}</div>`);
+    }
     const unlockButton = slide.querySelector('[data-live-unlock]');
     if (unlockButton) {
       unlockButton.addEventListener('click', () => unlockIndoor(
@@ -1060,15 +1147,20 @@ function renderLiveCarousel() {
     button.type = 'button';
     button.setAttribute('aria-label', `${page.module} · ${page.label}`);
     button.setAttribute('aria-pressed', String(index === 0));
-    const roomShort = page.module === 'Wohnzimmer' ? 'W'
-      : page.module === 'Schlafzimmer' ? 'S'
-        : page.module === 'Zimmer' ? 'Z' : 'Alle';
-    const pageShort = LIVE_PAGE_DEFS.find(definition =>
-      definition.key === page.type)?.short ||
-      (page.type === 'compare' ? page.label.replace(LIVE_COMPARISON_PREFIX, '')
-        : page.sensor === 'Noise' ? 'dB'
-        : page.sensor === 'Pressure' ? 'hPa' : liveSensorLabel(page.sensor));
-    button.textContent = `${roomShort} ${pageShort}`;
+    const pageShort = page.type === 'overview' ? 'Übersicht'
+      : page.type === 'world' ? 'Weltzeit'
+        : LIVE_PAGE_DEFS.find(definition => definition.key === page.type)?.short ||
+          (page.type === 'compare' ? page.label.replace(LIVE_COMPARISON_PREFIX, '')
+            : page.sensor === 'Noise' ? 'dB'
+              : page.sensor === 'Pressure' ? 'hPa' : liveSensorLabel(page.sensor));
+    const navColor = liveRoomColor(page.module);
+    if (navColor) button.style.setProperty('--room', navColor);
+    const navIcon = document.createElement('span');
+    navIcon.className = 'ic';
+    navIcon.innerHTML = liveRoomIcon(page.module);
+    const navText = document.createElement('span');
+    navText.textContent = pageShort;
+    button.append(navIcon, navText);
     button.addEventListener('click', () => showLivePage(index));
     nav.appendChild(button);
   });
@@ -1078,6 +1170,7 @@ function renderLiveCarousel() {
   livePage = restoredIndex >= 0 ? restoredIndex : Math.min(livePage, livePages.length - 1);
   updateLivePage();
   refreshLiveRoomTemperature();
+  tickLive();
   scheduleLiveAdvance();
   document.getElementById('liveStatus').textContent =
     `${livePages.length} Karussellseiten · Wechsel alle ${liveIntervalMs / 1000} Sekunden`;
@@ -1090,6 +1183,8 @@ function escapeLiveHtml(value) {
 }
 
 function liveSlideMarkup(page, index) {
+  if (page.type === 'overview') return overviewMarkup();
+  if (page.type === 'world') return worldMarkup();
   const comparison = page.type === 'compare' ||
     (page.type === 'sensor' && page.module === 'Alle Räume');
   const title = comparison ? escapeLiveHtml(page.label.replace(LIVE_COMPARISON_PREFIX, ''))
@@ -1138,6 +1233,307 @@ function liveSlideMarkup(page, index) {
   </section>`;
 }
 
+
+/* ── Raum-Grafiken & Farben ── */
+const LIVE_ROOM_STYLES = {
+  wohnzimmer: { color: '#e0a458', icon: '<svg viewBox="0 0 48 48"><path d="M9 21v-6a5 5 0 0 1 5-5h20a5 5 0 0 1 5 5v6"/><path d="M4 27a4 4 0 0 1 8 0v3h24v-3a4 4 0 0 1 8 0v10H4z"/><path d="M10 37v4M38 37v4"/></svg>' },
+  schlafzimmer: { color: '#a393ea', icon: '<svg viewBox="0 0 48 48"><path d="M5 38V10M5 31h38v7M43 31v-6a6 6 0 0 0-6-6H21v12"/><circle cx="13" cy="24" r="4"/></svg>' },
+  zimmer: { color: '#5fc9a5', icon: '<svg viewBox="0 0 48 48"><rect x="7" y="9" width="34" height="22" rx="2.5"/><path d="M17 41h14M24 31v10"/></svg>' },
+  outdoor: { color: '#7cc7ee', icon: '<svg viewBox="0 0 48 48"><circle cx="17" cy="16" r="6"/><path d="M17 4v3M5 16h3M8.5 7.5l2 2M25.5 7.5l-2 2"/><path d="M16 41h20a7 7 0 0 0 0-14 10 10 0 0 0-19 3 5.5 5.5 0 0 0-1 11z"/></svg>' },
+  alle: { color: '#78bce4', icon: '<svg viewBox="0 0 48 48"><path d="M5 24 24 8l19 16M11 20v21h26V20M20 41V29h8v12"/></svg>' },
+  overview: { color: null, icon: '<svg viewBox="0 0 48 48"><rect x="6" y="6" width="16" height="16" rx="3"/><rect x="26" y="6" width="16" height="10" rx="3"/><rect x="6" y="26" width="16" height="10" rx="3"/><rect x="26" y="20" width="16" height="22" rx="3"/></svg>' },
+  world: { color: null, icon: '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="18"/><path d="M6 24h36M24 6c-10 10-10 26 0 36M24 6c10 10 10 26 0 36"/></svg>' },
+};
+
+function liveRoomKey(name) {
+  const n = String(name || '').toLocaleLowerCase('de-DE');
+  if (n === 'übersicht') return 'overview';
+  if (n === 'weltzeit') return 'world';
+  if (n === 'alle räume') return 'alle';
+  if (/wohnzimmer/.test(n)) return 'wohnzimmer';
+  if (/schlafzimmer/.test(n)) return 'schlafzimmer';
+  if (/outdoor|outside|au[ßs]en|drau[ßs]en|garten|balkon|terrasse/.test(n)) return 'outdoor';
+  return 'zimmer';
+}
+function liveRoomColor(name) { return LIVE_ROOM_STYLES[liveRoomKey(name)].color; }
+function liveRoomIcon(name) { return LIVE_ROOM_STYLES[liveRoomKey(name)].icon; }
+function liveRoomBadge(name) {
+  return `<span class="room-badge"><span class="ic">${liveRoomIcon(name)}</span><span class="nm">${escapeLiveHtml(name)}</span></span>`;
+}
+
+/* ── Zeit, Sonne, Mond ── */
+const HOME_TZ = 'Europe/Berlin';
+const HOME_LAT = 47.6167, HOME_LON = 7.6667;   // Lörrach
+const tzFormatters = {};
+function zonedParts(date, tz) {
+  if (!tzFormatters[tz]) {
+    tzFormatters[tz] = new Intl.DateTimeFormat('en-US', {
+      timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric',
+      hour: 'numeric', minute: 'numeric', second: 'numeric',
+    });
+  }
+  const out = {};
+  tzFormatters[tz].formatToParts(date).forEach(part => { out[part.type] = part.value; });
+  return {
+    year: +out.year, month: +out.month, day: +out.day,
+    hour: +out.hour % 24, minute: +out.minute, second: +out.second,
+  };
+}
+function tzOffsetMinutes(date, tz) {
+  const q = zonedParts(date, tz);
+  return Math.round((Date.UTC(q.year, q.month - 1, q.day, q.hour, q.minute, q.second) -
+    Math.floor(date.getTime() / 1000) * 1000) / 60000);
+}
+const pad2 = n => String(n).padStart(2, '0');
+
+function isoWeek(y, m, d) {
+  const date = new Date(Date.UTC(y, m - 1, d));
+  const dayNum = date.getUTCDay() || 7;
+  date.setUTCDate(date.getUTCDate() + 4 - dayNum);
+  const yearStart = Date.UTC(date.getUTCFullYear(), 0, 1);
+  return Math.ceil(((date - yearStart) / 86400000 + 1) / 7);
+}
+function dayOfYear(y, m, d) {
+  return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(y, 0, 1)) / 86400000) + 1;
+}
+
+function sunTimes(y, m, d, lat, lon) {
+  const rad = Math.PI / 180;
+  const jd = Date.UTC(y, m - 1, d, 12) / 86400000 + 2440587.5;
+  const n = Math.round(jd - 2451545.0 + 0.0008);
+  const jStar = n - lon / 360;
+  const M = (357.5291 + 0.98560028 * jStar) % 360;
+  const C = 1.9148 * Math.sin(M * rad) + 0.02 * Math.sin(2 * M * rad) + 0.0003 * Math.sin(3 * M * rad);
+  const lambda = (M + C + 180 + 102.9372) % 360;
+  const jTransit = 2451545.0 + jStar + 0.0053 * Math.sin(M * rad) - 0.0069 * Math.sin(2 * lambda * rad);
+  const sinDec = Math.sin(lambda * rad) * Math.sin(23.4397 * rad);
+  const cosDec = Math.cos(Math.asin(sinDec));
+  const cosH = (Math.sin(-0.833 * rad) - Math.sin(lat * rad) * sinDec) / (Math.cos(lat * rad) * cosDec);
+  if (cosH > 1 || cosH < -1) return null;
+  const w = Math.acos(cosH) / rad;
+  const toDate = j => new Date((j - 2440587.5) * 86400000);
+  return { rise: toDate(jTransit - w / 360), set: toDate(jTransit + w / 360) };
+}
+
+const MOON_SYNODIC = 29.530588853;
+function moonInfo(date) {
+  const jd = date.getTime() / 86400000 + 2440587.5;
+  let age = (jd - 2451550.1) % MOON_SYNODIC;
+  if (age < 0) age += MOON_SYNODIC;
+  const p = age / MOON_SYNODIC;
+  const illum = (1 - Math.cos(2 * Math.PI * p)) / 2;
+  const names = [
+    [1.85, 'Neumond'], [5.54, 'Zunehmende Sichel'], [9.22, 'Erstes Viertel'],
+    [12.91, 'Zunehmender Mond'], [16.61, 'Vollmond'], [20.30, 'Abnehmender Mond'],
+    [23.99, 'Letztes Viertel'], [27.68, 'Abnehmende Sichel'], [99, 'Neumond'],
+  ];
+  const name = names.find(([limit]) => age < limit)[1];
+  const k = Math.cos(2 * Math.PI * p);
+  const rx = (40 * Math.abs(k)).toFixed(2);
+  const waxing = p < 0.5;
+  const outer = waxing ? 'M50 10 A40 40 0 0 1 50 90' : 'M50 10 A40 40 0 0 0 50 90';
+  const sweep = waxing ? (k > 0 ? 0 : 1) : (k > 0 ? 1 : 0);
+  const lit = `${outer} A${rx} 40 0 0 ${sweep} 50 10 Z`;
+  return { age, illum, name, lit };
+}
+
+function overviewMarkup() {
+  return `<section class="live-page-panel ov-panel">
+    <div class="ov-top">
+      <div class="ov-card">
+        <div class="ov-time"><span data-ov="hm">--:--</span><small data-ov="s">--</small></div>
+        <div class="ov-weekday" data-ov="weekday"></div>
+        <div class="ov-date" data-ov="date"></div>
+        <div class="ov-chips">
+          <span class="ov-chip">KW <b data-ov="kw"></b></span>
+          <span class="ov-chip">Tag <b data-ov="doy"></b> von <span data-ov="diy"></span></span>
+        </div>
+      </div>
+      <div class="ov-card">
+        <div class="ov-card-title">Sonne · Lörrach</div>
+        <svg class="ov-sun-svg" viewBox="0 0 200 90" aria-hidden="true">
+          <line x1="0" y1="80" x2="200" y2="80" stroke="#355777" stroke-width="2"/>
+          <path d="M10 80 Q100 -40 190 80" fill="none" stroke="#4a6d8c" stroke-width="2" stroke-dasharray="4 4"/>
+          <circle data-ov="sundot" cx="10" cy="80" r="8" fill="#f2c14e" visibility="hidden"/>
+        </svg>
+        <div class="ov-rows">
+          <span>↑ Aufgang</span><b data-ov="rise">—</b>
+          <span>↓ Untergang</span><b data-ov="set">—</b>
+          <span>Tageslänge</span><b data-ov="len">—</b>
+        </div>
+      </div>
+      <div class="ov-card">
+        <div class="ov-card-title">Mondphase</div>
+        <div class="ov-moon-row">
+          <svg class="ov-moon-svg" viewBox="0 0 100 100" aria-hidden="true">
+            <circle cx="50" cy="50" r="40" fill="#16243a" stroke="#355777" stroke-width="2"/>
+            <path data-ov="moonlit" d="" fill="#ebe5c9"/>
+          </svg>
+          <div><div class="ov-moon-name" data-ov="moonname"></div><div class="ov-moon-sub" data-ov="moonsub"></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="ov-rooms" data-ov="rooms"></div>
+  </section>`;
+}
+
+function liveLatest(module, type) {
+  const pts = getLiveRoomPoints(module, type);
+  return pts.length ? pts[pts.length - 1] : null;
+}
+function fmtNum(v, digits) {
+  return Number(v).toLocaleString('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+
+function updateOverviewValues(slide) {
+  const box = slide.querySelector('[data-ov="rooms"]');
+  if (!box) return;
+  const order = ['Wohnzimmer', 'Schlafzimmer', 'Zimmer'];
+  const rooms = [...liveSettings.rooms].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  const outdoor = PAYLOAD.modules.find(m => liveRoomKey(m) === 'outdoor');
+  const tiles = [];
+  const roomTile = name => {
+    const t = liveLatest(name, 'temperature');
+    const h = liveLatest(name, 'humidity');
+    const c = liveLatest(name, 'co2');
+    const color = liveRoomColor(name);
+    let body;
+    if (!t && !h && !c) {
+      body = `<div class="ov-room-lock">${PAYLOAD.locked_modules?.includes(name) ? '🔒 gesperrt' : 'keine Daten'}</div>`;
+    } else {
+      const cls = c ? (c[1] < 800 ? 'ok' : c[1] < 1000 ? 'warn' : 'bad') : '';
+      body = `<div class="ov-room-temp">${t ? fmtNum(t[1], 1) : '—'}<small>°C</small></div>
+        <div class="ov-room-sub">
+          ${h ? `<span>💧 <b>${fmtNum(h[1], 0)}</b> %</span>` : ''}
+          ${c ? `<span class="${cls}">CO₂ <b>${fmtNum(c[1], 0)}</b> ppm</span>` : ''}
+        </div>`;
+    }
+    return `<div class="ov-room" style="--room:${color}"><div class="ov-room-head"><span class="ic">${liveRoomIcon(name)}</span>${escapeLiveHtml(name)}</div>${body}</div>`;
+  };
+  rooms.forEach(name => tiles.push(roomTile(name)));
+  if (outdoor) {
+    const pressureSensor = PAYLOAD.sensors.find(s => /pressure|druck/i.test(s));
+    let pr = null;
+    if (pressureSensor) {
+      for (const mod of Object.keys(PAYLOAD.data[pressureSensor] || {})) {
+        const pts = PAYLOAD.data[pressureSensor][mod];
+        if (pts?.length) { pr = pts[pts.length - 1]; break; }
+      }
+    }
+    const t = liveLatest(outdoor, 'temperature');
+    const h = liveLatest(outdoor, 'humidity');
+    tiles.push(`<div class="ov-room" style="--room:${liveRoomColor(outdoor)}"><div class="ov-room-head"><span class="ic">${liveRoomIcon(outdoor)}</span>Außen</div>
+      <div class="ov-room-temp">${t ? fmtNum(t[1], 1) : '—'}<small>°C</small></div>
+      <div class="ov-room-sub">${h ? `<span>💧 <b>${fmtNum(h[1], 0)}</b> %</span>` : ''}${pr ? `<span>⏲ <b>${fmtNum(pr[1], 0)}</b> hPa</span>` : ''}</div></div>`);
+  }
+  box.innerHTML = tiles.join('');
+}
+
+const WEEKDAYS = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+let lastAstroMinute = -1;
+
+function updateOverviewAstro(slide, force) {
+  const now = new Date();
+  const q = zonedParts(now, HOME_TZ);
+  if (!force && q.minute === lastAstroMinute) return;
+  lastAstroMinute = q.minute;
+  const set = (key, text) => { const el = slide.querySelector(`[data-ov="${key}"]`); if (el) el.textContent = text; };
+  const wd = new Date(Date.UTC(q.year, q.month - 1, q.day)).getUTCDay();
+  set('weekday', WEEKDAYS[wd]);
+  set('date', `${q.day}. ${MONTHS[q.month - 1]} ${q.year}`);
+  set('kw', isoWeek(q.year, q.month, q.day));
+  set('doy', dayOfYear(q.year, q.month, q.day));
+  const leap = (q.year % 4 === 0 && q.year % 100 !== 0) || q.year % 400 === 0;
+  set('diy', leap ? 366 : 365);
+  const fmtTime = date => date.toLocaleTimeString('de-DE', { timeZone: HOME_TZ, hour: '2-digit', minute: '2-digit' });
+  const sun = sunTimes(q.year, q.month, q.day, HOME_LAT, HOME_LON);
+  const dot = slide.querySelector('[data-ov="sundot"]');
+  if (sun) {
+    set('rise', fmtTime(sun.rise) + ' Uhr');
+    set('set', fmtTime(sun.set) + ' Uhr');
+    const mins = Math.round((sun.set - sun.rise) / 60000);
+    set('len', `${Math.floor(mins / 60)} Std ${pad2(mins % 60)} Min`);
+    const t = (now - sun.rise) / (sun.set - sun.rise);
+    if (dot) {
+      if (t >= 0 && t <= 1) {
+        const u = 1 - t;
+        dot.setAttribute('cx', (u * u * 10 + 2 * u * t * 100 + t * t * 190).toFixed(1));
+        dot.setAttribute('cy', (u * u * 80 + 2 * u * t * -40 + t * t * 80).toFixed(1));
+        dot.setAttribute('visibility', 'visible');
+      } else dot.setAttribute('visibility', 'hidden');
+    }
+  } else {
+    set('rise', '—'); set('set', '—'); set('len', '—');
+  }
+  const moon = moonInfo(now);
+  set('moonname', moon.name);
+  set('moonsub', `Beleuchtet ${Math.round(moon.illum * 100)} % · Alter ${fmtNum(moon.age, 1)} Tage`);
+  const lit = slide.querySelector('[data-ov="moonlit"]');
+  if (lit) lit.setAttribute('d', moon.lit);
+}
+
+/* ── Weltzeit ── */
+const WORLD_CITIES = [
+  ['Lörrach', 'Europe/Berlin', true], ['Berlin', 'Europe/Berlin'], ['London', 'Europe/London'],
+  ['Paris', 'Europe/Paris'], ['Rom', 'Europe/Rome'], ['Jerusalem', 'Asia/Jerusalem'],
+  ['Kairo', 'Africa/Cairo'], ['Moskau', 'Europe/Moscow'], ['Neu-Delhi', 'Asia/Kolkata'],
+  ['Peking', 'Asia/Shanghai'], ['Tokio', 'Asia/Tokyo'], ['Canberra', 'Australia/Sydney'],
+  ['Brasília', 'America/Sao_Paulo'], ['Washington D.C.', 'America/New_York'],
+  ['Indianapolis', 'America/Indiana/Indianapolis'], ['San Francisco', 'America/Los_Angeles'],
+];
+
+function worldMarkup() {
+  const ticks = Array.from({ length: 12 }, (_, i) => {
+    const a = i * 30 * Math.PI / 180;
+    return `<line class="tick" x1="${(50 + 40 * Math.sin(a)).toFixed(1)}" y1="${(50 - 40 * Math.cos(a)).toFixed(1)}" x2="${(50 + 46 * Math.sin(a)).toFixed(1)}" y2="${(50 - 46 * Math.cos(a)).toFixed(1)}"/>`;
+  }).join('');
+  const cards = WORLD_CITIES.map(([name, tz, home], i) => `<div class="world-card${home ? ' home' : ''}" data-world="${i}">
+      <svg class="world-clock" viewBox="0 0 100 100" aria-hidden="true"><circle class="face" cx="50" cy="50" r="47"/>${ticks}
+        <line class="hand hh" x1="50" y1="50" x2="50" y2="28"/><line class="hand mm" x1="50" y1="50" x2="50" y2="16"/></svg>
+      <div class="world-info"><div class="world-city">${escapeLiveHtml(name)}</div>
+        <div class="world-time" data-w="time">--:--</div><div class="world-sub" data-w="sub"></div></div>
+    </div>`).join('');
+  return `<section class="live-page-panel world-panel">
+    <div class="live-page-head"><div><div class="live-room-kicker"></div><h2>Weltzeit</h2></div>
+      <span class="live-room-footer">Zeitunterschied zu Lörrach</span></div>
+    <div class="world-grid">${cards}</div>
+  </section>`;
+}
+
+function updateWorld(slide) {
+  const now = new Date();
+  const homeOffset = tzOffsetMinutes(now, HOME_TZ);
+  slide.querySelectorAll('[data-world]').forEach(card => {
+    const [name, tz, home] = WORLD_CITIES[+card.dataset.world];
+    const q = zonedParts(now, tz);
+    card.querySelector('[data-w="time"]').textContent = `${pad2(q.hour)}:${pad2(q.minute)}`;
+    const diff = (tzOffsetMinutes(now, tz) - homeOffset) / 60;
+    const wd = WEEKDAYS[new Date(Date.UTC(q.year, q.month - 1, q.day)).getUTCDay()].slice(0, 2);
+    const diffText = home ? 'Heimat' : diff === 0 ? 'gleiche Zeit'
+      : `${diff > 0 ? '+' : '−'}${fmtNum(Math.abs(diff), Number.isInteger(diff) ? 0 : 1)} Std`;
+    card.querySelector('[data-w="sub"]').textContent =
+      `${wd} ${pad2(q.day)}.${pad2(q.month)}. · ${diffText}`;
+    card.classList.toggle('night', q.hour < 6 || q.hour >= 20);
+    const hh = card.querySelector('.hh'), mm = card.querySelector('.mm');
+    hh.style.transform = `rotate(${((q.hour % 12) + q.minute / 60) * 30}deg)`;
+    mm.style.transform = `rotate(${(q.minute + q.second / 60) * 6}deg)`;
+  });
+}
+
+function tickLive() {
+  const ov = document.querySelector('.live-slide[data-type="overview"]');
+  if (ov) {
+    const q = zonedParts(new Date(), HOME_TZ);
+    ov.querySelector('[data-ov="hm"]').textContent = `${pad2(q.hour)}:${pad2(q.minute)}`;
+    ov.querySelector('[data-ov="s"]').textContent = pad2(q.second);
+    updateOverviewAstro(ov, false);
+  }
+  const world = document.querySelector('.live-slide[data-type="world"]');
+  if (world) updateWorld(world);
+}
+setInterval(tickLive, 1000);
+
 function applyLiveInterval() {
   const input = document.getElementById('liveInterval');
   const seconds = Number(input.value);
@@ -1165,28 +1561,90 @@ function switchAppView(view) {
   }
 }
 
+function setLiveFullscreenState(on) {
+  document.body.classList.toggle('live-fullscreen', on);
+  document.getElementById('fullscreenButton').textContent = on ? 'Vollbild beenden' : 'Vollbild';
+  window.dispatchEvent(new Event('resize'));
+}
+
 function toggleLiveFullscreen() {
-  const status = document.getElementById('liveStatus');
   if (document.fullscreenElement) {
-    document.exitFullscreen().catch(error => {
-      status.textContent = `Vollbild konnte nicht beendet werden: ${error.message}`;
-    });
+    document.exitFullscreen().catch(() => setLiveFullscreenState(false));
     return;
   }
-  if (!document.documentElement.requestFullscreen) {
-    status.textContent = 'Vollbild wird von diesem Browser nicht unterstützt.';
+  if (document.body.classList.contains('live-fullscreen')) {
+    setLiveFullscreenState(false);
     return;
   }
-  document.documentElement.requestFullscreen().catch(error => {
-    status.textContent = `Vollbild nicht verfügbar: ${error.message}`;
+  const root = document.documentElement;
+  if (!root.requestFullscreen) {
+    setLiveFullscreenState(true);   // Notlösung: nur die Seite füllt den Bildschirm
+    return;
+  }
+  root.requestFullscreen().catch(error => {
+    console.warn('Vollbild nicht verfügbar:', error);
+    setLiveFullscreenState(true);
   });
 }
 
 document.addEventListener('fullscreenchange', () => {
-  document.body.classList.toggle('live-fullscreen', Boolean(document.fullscreenElement));
-  document.getElementById('fullscreenButton').textContent =
-    document.fullscreenElement ? 'Vollbild beenden' : 'Vollbild';
+  setLiveFullscreenState(Boolean(document.fullscreenElement));
 });
+
+/* ── Wischen (links/rechts) auch während die Animation läuft ── */
+(function setupLiveSwipe() {
+  const stage = document.getElementById('liveStage');
+  const track = document.getElementById('liveTrack');
+  let active = false, dragging = false, sx = 0, sy = 0, dx = 0, t0 = 0, pid = null;
+  stage.addEventListener('pointerdown', event => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    if (event.target.closest('input, button, textarea, select')) return;
+    active = true; dragging = false;
+    sx = event.clientX; sy = event.clientY; dx = 0; t0 = Date.now(); pid = event.pointerId;
+  });
+  stage.addEventListener('pointermove', event => {
+    if (!active) return;
+    dx = event.clientX - sx;
+    const dy = event.clientY - sy;
+    if (!dragging) {
+      if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        dragging = true;
+        clearTimeout(liveTimer);
+        track.classList.add('dragging');
+        try { stage.setPointerCapture(pid); } catch (error) { /* egal */ }
+      } else if (Math.abs(dy) > 12) {
+        active = false;
+        return;
+      }
+    }
+    if (dragging) track.style.transform = `translateX(calc(-${livePage * 100}% + ${dx}px))`;
+  });
+  const finish = () => {
+    if (!active) return;
+    active = false;
+    if (!dragging) return;
+    dragging = false;
+    track.classList.remove('dragging');
+    const width = stage.clientWidth || 1;
+    const fast = Math.abs(dx) / Math.max(1, Date.now() - t0) > 0.4;
+    if (Math.abs(dx) > width * 0.2 || (fast && Math.abs(dx) > 30)) {
+      showLivePage(livePage + (dx < 0 ? 1 : -1));
+    } else {
+      updateLivePage();
+      scheduleLiveAdvance();
+    }
+  };
+  stage.addEventListener('pointerup', finish);
+  stage.addEventListener('pointercancel', finish);
+  document.addEventListener('keydown', event => {
+    if (document.getElementById('app-live').hidden) return;
+    if (event.target.closest && event.target.closest('input, textarea, select')) return;
+    if (event.key === 'ArrowRight') showLivePage(livePage + 1);
+    else if (event.key === 'ArrowLeft') showLivePage(livePage - 1);
+    else if (event.key === 'Escape' && document.body.classList.contains('live-fullscreen') &&
+             !document.fullscreenElement) setLiveFullscreenState(false);
+  });
+})();
 
 let aggMode    = 'raw';
 let selModules = new Set();
@@ -2206,6 +2664,8 @@ function refreshLiveRoomTemperature() {
   livePages.forEach((page, index) => {
     const slide = document.getElementById(`live-slide-${index}`);
     if (!slide) return;
+    if (page.type === 'overview') { updateOverviewValues(slide); updateOverviewAstro(slide, true); return; }
+    if (page.type === 'world') { return; }
     const lock = slide.querySelector('[data-live-lock]');
     if (page.type === 'compare' ||
         (page.type === 'sensor' && page.module === 'Alle Räume')) {
