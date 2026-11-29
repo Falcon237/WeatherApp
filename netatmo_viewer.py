@@ -1959,6 +1959,12 @@ setInterval(tickLive, 1000);
 /* ── Zeitraum-Vergleich ── */
 const PC_KEY = 'netatmo-period-compare-v1';
 const PC_COLORS = ['#78bce4', '#e0a458', '#a393ea', '#5fc9a5', '#ef8f80', '#e8c97f', '#8fb6cf', '#c78278'];
+/* Beliebig viele Reihen: nach den ersten 8 Farben werden weitere gleichmäßig verteilt erzeugt */
+function pcColor(i) {
+  if (i < PC_COLORS.length) return PC_COLORS[i];
+  const k = i - PC_COLORS.length;
+  return `hsl(${Math.round((k * 137.508 + 20) % 360)} ${62 + (k % 3) * 8}% ${58 + (k % 2) * 8}%)`;
+}
 let pcState = null, pcChart = null, pcBuilt = false;
 
 function pcModules() {
@@ -1990,7 +1996,7 @@ function pcLoadState() {
     if (!saved || !PAYLOAD.sensors.includes(saved.sensor) || !Array.isArray(saved.rows)) return fallback;
     const modules = pcModules();
     const rows = saved.rows.filter(row => modules.includes(row.module) && dateOk(row.from) && dateOk(row.to))
-      .slice(0, 8);
+      ;
     if (!rows.length) return fallback;
     return {
       sensor: saved.sensor, rows,
@@ -2010,7 +2016,7 @@ function pcRenderRows() {
   pcState.rows.forEach((row, i) => {
     const el = document.createElement('div');
     el.className = 'pc-row';
-    el.style.setProperty('--c', PC_COLORS[i % PC_COLORS.length]);
+    el.style.setProperty('--c', pcColor(i));
     const options = modules.map(module => {
       const locked = PAYLOAD.locked_modules?.includes(module) && !pcPoints(pcState.sensor, module).length;
       return `<option value="${escapeLiveHtml(module)}"${module === row.module ? ' selected' : ''}>${locked ? '🔒 ' : ''}${escapeLiveHtml(module)}</option>`;
@@ -2036,7 +2042,6 @@ function pcBuildUI() {
   document.getElementById('pcAgg').addEventListener('change', event => { pcState.agg = event.target.value; pcSave(); pcRun(); });
   document.getElementById('pcOverlay').addEventListener('change', event => { pcState.overlay = event.target.checked; pcSave(); pcRun(); });
   document.getElementById('pcAdd').addEventListener('click', () => {
-    if (pcState.rows.length >= 8) return;
     const last = pcState.rows[pcState.rows.length - 1];
     pcState.rows.push({ ...last });
     pcSave(); pcRenderRows(); pcRun();
@@ -2056,7 +2061,7 @@ function pcBuildUI() {
     const i = +button.dataset.i;
     if (button.dataset.act === 'remove' && pcState.rows.length > 1) {
       pcState.rows.splice(i, 1);
-    } else if (button.dataset.act === 'shift' && pcState.rows.length < 8) {
+    } else if (button.dataset.act === 'shift') {
       const row = pcState.rows[i];
       const back = value => { const d = new Date(value + 'T00:00:00'); d.setFullYear(d.getFullYear() - 1); return pcDateStr(d.getTime()); };
       pcState.rows.splice(i + 1, 0, { module: row.module, from: back(row.from), to: back(row.to) });
@@ -2125,8 +2130,8 @@ function pcRun() {
   const datasets = series.map(item => ({
     label: `${item.row.module} · ${fmtDay(item.row.from)}–${fmtDay(item.row.to)}`,
     data: item.out.map(p => ({ x: overlay ? p.ts - item.t0 : p.ts, y: p.v, ts: p.ts })),
-    borderColor: PC_COLORS[item.i % PC_COLORS.length],
-    backgroundColor: PC_COLORS[item.i % PC_COLORS.length],
+    borderColor: pcColor(item.i),
+    backgroundColor: pcColor(item.i),
     borderWidth: 2, tension: .15,
     pointRadius: item.out.length <= 60 ? 3 : 0, pointHitRadius: 10,
   }));
@@ -2173,7 +2178,7 @@ function pcRun() {
     : Number(value).toLocaleString('de-DE', { maximumFractionDigits: 2 });
   document.getElementById('pcTable').innerHTML = `<table><thead><tr>
       <th>Reihe</th><th>Zeitraum</th><th>Messwerte</th><th>Min</th><th>Ø</th><th>Max</th></tr></thead><tbody>${
-    series.map(item => `<tr style="--c:${PC_COLORS[item.i % PC_COLORS.length]}">
+    series.map(item => `<tr style="--c:${pcColor(item.i)}">
       <td><span class="pc-dot"></span>${escapeLiveHtml(item.row.module)}</td>
       <td>${fmtDay(item.row.from)} – ${fmtDay(item.row.to)}</td><td>${item.n.toLocaleString('de-DE')}</td>
       <td>${f(item.min)} ${escapeLiveHtml(unit)}</td><td>${f(item.mean)} ${escapeLiveHtml(unit)}</td><td>${f(item.max)} ${escapeLiveHtml(unit)}</td></tr>`).join('')}
