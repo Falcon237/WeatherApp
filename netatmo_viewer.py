@@ -467,6 +467,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .live-nav .live-dot .ic svg { width:100%; height:100%; fill:none; stroke:currentColor; stroke-width:3; stroke-linecap:round; stroke-linejoin:round; }
   .live-nav .live-dot.active .ic { color:#fff; }
   .live-exit-fs { display:none; }
+  body.live-fullscreen .live-pause-fs { right:74px; font-size:22px; }
   body.live-fullscreen .live-exit-fs { display:grid; place-items:center; position:fixed; top:10px; right:10px; z-index:60; width:54px; height:54px; border-radius:50%; border:1px solid #527fa3; background:#0b1727d9; color:#c2d9ef; font-size:26px; line-height:1; cursor:pointer; }
   body.live-fullscreen .live-exit-fs:active { background:var(--accent); }
   /* Übersicht */
@@ -729,6 +730,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     <label for="liveInterval">Intervall (Sekunden)</label>
     <input id="liveInterval" type="number" min="1" max="3600" step="1" value="15">
     <button type="button" onclick="applyLiveInterval()">Übernehmen</button>
+    <button type="button" id="pauseButton" onclick="toggleLivePause()">⏸ Pause</button>
     <button type="button" id="fullscreenButton" onclick="toggleLiveFullscreen()">Vollbild</button>
     <span class="live-status" id="liveStatus" role="status" aria-live="polite">Wechsel alle 15 Sekunden</span>
     <span class="live-status" id="liveDataStatus" role="status" aria-live="polite">Datenprüfung alle 60 Sekunden</span>
@@ -744,6 +746,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   <div class="live-stage" id="liveStage">
     <div class="live-track" id="liveTrack"></div>
   </div>
+  <button type="button" class="live-exit-fs live-pause-fs" id="livePauseFs" aria-label="Karussell pausieren" onclick="toggleLivePause()">⏸</button>
   <button type="button" class="live-exit-fs" id="liveExitFs" aria-label="Vollbild beenden" onclick="toggleLiveFullscreen()">✕</button>
   <div class="live-nav" id="liveNav" aria-label="Karussell-Seiten"></div>
 </section>
@@ -924,9 +927,25 @@ function showLivePage(index) {
   scheduleLiveAdvance();
 }
 
+let livePaused = false;
+function updateLivePauseUi() {
+  document.getElementById('pauseButton').textContent = livePaused ? '▶ Weiter' : '⏸ Pause';
+  const fsButton = document.getElementById('livePauseFs');
+  fsButton.textContent = livePaused ? '▶' : '⏸';
+  fsButton.setAttribute('aria-label', livePaused ? 'Karussell fortsetzen' : 'Karussell pausieren');
+  document.getElementById('liveStatus').textContent = livePaused
+    ? `Pausiert · ${livePages.length} Karussellseiten (Wischen oder Weiter-Knopf)`
+    : `${livePages.length} Karussellseiten · Wechsel alle ${liveIntervalMs / 1000} Sekunden`;
+}
+function toggleLivePause() {
+  livePaused = !livePaused;
+  updateLivePauseUi();
+  scheduleLiveAdvance();
+}
+
 function scheduleLiveAdvance() {
   clearTimeout(liveTimer);
-  if (!livePages.length) return;
+  if (livePaused || !livePages.length) return;
   liveTimer = setTimeout(() => showLivePage(livePage + 1), liveIntervalMs);
 }
 
@@ -1172,8 +1191,7 @@ function renderLiveCarousel() {
   refreshLiveRoomTemperature();
   tickLive();
   scheduleLiveAdvance();
-  document.getElementById('liveStatus').textContent =
-    `${livePages.length} Karussellseiten · Wechsel alle ${liveIntervalMs / 1000} Sekunden`;
+  updateLivePauseUi();
 }
 
 function escapeLiveHtml(value) {
@@ -1544,7 +1562,7 @@ function applyLiveInterval() {
     return;
   }
   liveIntervalMs = seconds * 1000;
-  status.textContent = `Wechsel alle ${seconds} Sekunden`;
+  updateLivePauseUi();
   scheduleLiveAdvance();
 }
 
@@ -1641,6 +1659,7 @@ document.addEventListener('fullscreenchange', () => {
     if (event.target.closest && event.target.closest('input, textarea, select')) return;
     if (event.key === 'ArrowRight') showLivePage(livePage + 1);
     else if (event.key === 'ArrowLeft') showLivePage(livePage - 1);
+    else if (event.key === ' ' && !(event.target.closest && event.target.closest('button'))) { event.preventDefault(); toggleLivePause(); }
     else if (event.key === 'Escape' && document.body.classList.contains('live-fullscreen') &&
              !document.fullscreenElement) setLiveFullscreenState(false);
   });
