@@ -1,19 +1,38 @@
 name: WeatherApp aktualisieren
 
+# Ablauf eines Laufs:
+#  1. Vollständiger Export (Daten laden, docs/index.html neu bauen, committen)
+#  2. Live-Schleife (~5,5 h): alle 2 Minuten aktuelle Messwerte holen und als
+#     live.json auf dem Branch "live" veröffentlichen (wird überschrieben, kein Repo-Wachstum)
+#  3. Am Ende startet sich der Workflow selbst neu -> dauerhaft aktuelle Daten.
+# Der GitHub-Zeitplan ist nur ein Wächter (falls die Kette je abreißt); er läuft real
+# nur alle paar Stunden. Ein Push von Code-Dateien oder "Run workflow" startet sofort neu.
 on:
   schedule:
-    - cron: '*/5 * * * *' # alle 5 Minuten (GitHub Actions Mindestintervall)
-  workflow_dispatch:       # manuell auslösbar
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - netatmo_viewer.py
+      - fetch_and_export.py
+      - password_lock.py
+      - archive_store.py
+      - live_loop.py
+      - .github/workflows/update_weatherapp.yml
 
+# Ein neuer Lauf ersetzt den laufenden (Token-Rotation wird sofort gesichert).
 concurrency:
   group: netatmo-weatherapp-update
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   update:
     runs-on: ubuntu-latest
+    timeout-minutes: 355
     permissions:
       contents: write      # für git push
+      actions: write       # für den Selbst-Neustart (workflow_dispatch)
 
     steps:
       - name: Repository auschecken
@@ -81,5 +100,35 @@ jobs:
             echo "Keine neuen Daten – kein Commit nötig."
           else
             git commit -m "auto: WeatherApp $(date -u +%Y-%m-%d)"
-            git push
+            git push || { git pull --rebase -q && git push; }
           fi
+
+      - name: Live-Schleife (aktuelle Messwerte alle 2 Minuten)
+        id: live
+        if: steps.fetch.outputs.new_refresh_token != ''
+        env:
+          NETATMO_CLIENT_ID: ${{ secrets.NETATMO_CLIENT_ID }}
+          NETATMO_CLIENT_SECRET: ${{ secrets.NETATMO_CLIENT_SECRET }}
+          NETATMO_REFRESH_TOKEN: ${{ steps.fetch.outputs.new_refresh_token }}
+          NETATMO_VIEWER_PASSWORD: ${{ secrets.NETATMO_VIEWER_PASSWORD }}
+          GH_PAT: ${{ secrets.GH_PAT }}
+          GITHUB_TOKEN: ${{ github.token }}
+          LIVE_RUN_MINUTES: '335'
+          LIVE_INTERVAL_SECONDS: '120'
+        run: python live_loop.py
+
+      - name: Refresh-Token nach der Live-Schleife sichern
+        if: always() && steps.live.outputs.new_refresh_token != ''
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+          NEW_REFRESH_TOKEN: ${{ steps.live.outputs.new_refresh_token }}
+        run: |
+          gh secret set NETATMO_REFRESH_TOKEN \
+            --body "$NEW_REFRESH_TOKEN" \
+            --repo "${{ github.repository }}"
+
+      - name: Nächste Runde starten (Kette)
+        if: steps.live.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run update_weatherapp.yml --repo "${{ github.repository }}" --ref "${{ github.ref_name }}"

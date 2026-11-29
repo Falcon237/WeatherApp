@@ -782,6 +782,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     <button type="button" id="pauseButton" onclick="toggleLivePause()">⏸ Pause</button>
     <button type="button" id="fullscreenButton" onclick="toggleLiveFullscreen()">Vollbild</button>
     <span class="live-status" id="liveStatus" role="status" aria-live="polite">Wechsel alle 15 Sekunden</span>
+    <span class="live-status" id="liveFeedStatus" role="status" aria-live="polite">Live-Daten: wird abgefragt …</span>
     <span class="live-status" id="liveDataStatus" role="status" aria-live="polite">Datenprüfung alle 60 Sekunden</span>
   </div>
   <div class="live-selection" id="liveSelection" hidden aria-label="Karussell-Inhalte wählen">
@@ -1033,6 +1034,95 @@ function scheduleLiveAdvance() {
   clearTimeout(liveTimer);
   if (livePaused || !livePages.length) return;
   liveTimer = setTimeout(() => showLivePage(livePage + 1), liveIntervalMs);
+}
+
+/* ── Live-Daten ohne Neuladen (live.json vom Branch "live", alle 30 s) ── */
+const LIVE_POLL_MS = 30 * 1000;
+let liveLockPassword = null;   // nur im Arbeitsspeicher, nach erfolgreichem Entsperren
+let lastLiveJson = null, lastLiveStamp = 0, liveKeyCache = null, flatStale = false;
+
+function liveFeedUrl() {
+  const host = window.location.hostname;
+  const owner = host.match(/^([^.]+)\.github\.io$/);
+  const repo = window.location.pathname.split('/')[1];
+  if (owner && repo) return `https://raw.githubusercontent.com/${owner[1]}/${repo}/live/live.json`;
+  return new URL('live.json', document.baseURI).href;
+}
+
+function mergeLivePoints(sensor, module, points) {
+  if (!PAYLOAD.sensors.includes(sensor) || !PAYLOAD.modules.includes(module)) return 0;
+  PAYLOAD.data[sensor] = PAYLOAD.data[sensor] || {};
+  const series = PAYLOAD.data[sensor][module] || (PAYLOAD.data[sensor][module] = []);
+  let last = series.length ? series[series.length - 1][0] : 0;
+  let added = 0;
+  points.forEach(([ts, value]) => {
+    if (ts > last) { series.push([ts, value]); last = ts; added += 1; }
+  });
+  return added;
+}
+
+async function decryptLiveEnc(enc) {
+  if (!liveKeyCache || liveKeyCache.salt !== enc.salt || liveKeyCache.pw !== liveLockPassword) {
+    liveKeyCache = {
+      salt: enc.salt, pw: liveLockPassword,
+      key: await deriveLockKey(liveLockPassword, enc.salt, enc.iterations),
+    };
+  }
+  const key = liveKeyCache.key;
+  const nonce = b64ToBytes(enc.nonce);
+  const ciphertext = b64ToBytes(enc.ciphertext);
+  const macMsg = new Uint8Array(nonce.length + ciphertext.length);
+  macMsg.set(nonce, 0);
+  macMsg.set(ciphertext, nonce.length);
+  if (!bytesEqual(await hmacRaw(key, macMsg), b64ToBytes(enc.mac))) throw new Error('MAC');
+  const plain = await hmacXorKeystream(key, nonce, ciphertext);
+  return JSON.parse(new TextDecoder().decode(plain));
+}
+
+/* Fügt die Live-Punkte in PAYLOAD.data ein; gibt die Zahl neuer Punkte zurück. */
+async function applyLive(json) {
+  let added = 0;
+  const merge = chart => Object.entries(chart || {}).forEach(([sensor, modules]) =>
+    Object.entries(modules).forEach(([module, points]) => {
+      added += mergeLivePoints(sensor, module, points);
+    }));
+  merge(json.data);
+  if (json.locked_enc && liveLockPassword) {
+    try { merge(await decryptLiveEnc(json.locked_enc)); }
+    catch (error) { console.warn('Live-Innenraumdaten nicht entschlüsselbar:', error); }
+  }
+  return added;
+}
+
+function refreshAfterLiveData() {
+  flatStale = true;
+  refreshLiveRoomTemperature();
+  if (!document.getElementById('app-data').hidden) {
+    FLAT = buildFlat(); flatStale = false;
+    renderCurrentView();
+  }
+  if (!document.getElementById('app-pc').hidden) pcRun();
+}
+
+async function pollLiveFeed() {
+  const status = document.getElementById('liveFeedStatus');
+  try {
+    const url = new URL(liveFeedUrl());
+    url.searchParams.set('t', String(Date.now()));
+    const response = await fetch(url, { cache: 'no-store' });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const json = await response.json();
+    if (!json || typeof json.updated !== 'number') throw new Error('ungültige Datei');
+    if (json.updated !== lastLiveStamp) {
+      lastLiveJson = json;
+      lastLiveStamp = json.updated;
+      if (await applyLive(json)) refreshAfterLiveData();
+    }
+    status.textContent = `Live-Daten: Stand ${new Date(lastLiveStamp).toLocaleTimeString('de-DE',
+      { hour: '2-digit', minute: '2-digit' })} · geprüft ${new Date().toLocaleTimeString('de-DE')}`;
+  } catch (error) {
+    status.textContent = `Live-Abruf fehlgeschlagen (${error.message}) – nächster Versuch in 30 s`;
+  }
 }
 
 const LIVE_RESUME_KEY = 'netatmo-live-resume';
@@ -2219,6 +2309,7 @@ function switchAppView(view) {
     tab.setAttribute('aria-selected', String(name === view));
   });
   if (view === 'data') {
+    if (flatStale) { FLAT = buildFlat(); flatStale = false; }
     requestAnimationFrame(() => requestAnimationFrame(() => renderCurrentView()));
   } else if (view === 'pc') {
     requestAnimationFrame(() => pcShow());
@@ -2603,6 +2694,8 @@ async function unlockIndoor(inputId = 'indoorPwInput', messageId = 'indoorLockMs
         selModules.add(module);
       });
     });
+    liveLockPassword = pw;
+    if (lastLiveJson) await applyLive(lastLiveJson);
     FLAT = buildFlat();
     pwInput.value = '';
     msgEl.classList.add('ok');
@@ -6828,6 +6921,8 @@ window.addEventListener('load', () => {
   buildLiveSelectors();
   renderLiveCarousel();
   restoreLiveResume();
+  pollLiveFeed();
+  setInterval(pollLiveFeed, LIVE_POLL_MS);
   if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
     setInterval(checkForUpdatedData, LIVE_DATA_CHECK_INTERVAL_MS);
   } else {

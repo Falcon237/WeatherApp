@@ -86,12 +86,12 @@ def _keystream(key: bytes, nonce: bytes, length: int) -> bytes:
     return bytes(out[:length])
 
 
-def encrypt_json(obj: dict, password: str) -> dict:
+def encrypt_json(obj: dict, password: str, salt: bytes | None = None) -> dict:
     """Verschluesselt obj (JSON-serialisierbar) mit password.
 
     Rueckgabe enthaelt nur Base64-Strings, sicher zum Einbetten in HTML.
     """
-    salt = secrets.token_bytes(16)
+    salt = b'' + salt if salt else secrets.token_bytes(16)
     nonce = secrets.token_bytes(16)
     key = _derive_key(password, salt)
     plaintext = json.dumps(
