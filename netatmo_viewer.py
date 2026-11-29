@@ -467,7 +467,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .live-nav .live-dot .ic svg { width:100%; height:100%; fill:none; stroke:currentColor; stroke-width:3; stroke-linecap:round; stroke-linejoin:round; }
   .live-nav .live-dot.active .ic { color:#fff; }
   .live-exit-fs { display:none; }
-  body.live-fullscreen .live-pause-fs { right:74px; font-size:22px; }
+  body.live-fullscreen .live-exit-fs.live-pause-fs { right:74px; font-size:22px; }
   body.live-fullscreen .live-exit-fs { display:grid; place-items:center; position:fixed; top:10px; right:10px; z-index:60; width:54px; height:54px; border-radius:50%; border:1px solid #527fa3; background:#0b1727d9; color:#c2d9ef; font-size:26px; line-height:1; cursor:pointer; }
   body.live-fullscreen .live-exit-fs:active { background:var(--accent); }
   /* Übersicht */
@@ -501,22 +501,51 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .ov-room-sub .ok b { color:#7fd49a; } .ov-room-sub .warn b { color:#e8c97f; } .ov-room-sub .bad b { color:#ef8f80; }
   .ov-room-lock { color:#7898b6; font-size:clamp(13px,1.5vw,20px); }
   /* Weltzeit */
-  .world-grid { flex:1; min-height:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr)); grid-auto-rows:minmax(min-content,1fr); gap:clamp(8px,1.2vw,16px); }
+  .world-grid { flex:1; display:grid; grid-template-columns:repeat(var(--cols,4),minmax(0,1fr)); grid-auto-rows:minmax(min-content,1fr); gap:clamp(8px,1.2vw,16px); }
   .world-card { display:flex; align-items:center; gap:clamp(8px,1.2vw,16px); min-width:0; padding:clamp(8px,1.1vw,16px); border:1px solid #294763; border-radius:14px; background:linear-gradient(145deg,#122b42,#0c1c2d); }
   .world-card.night { background:linear-gradient(145deg,#0d1830,#070f1e); }
   .world-card.home { border-color:#e8c97f; }
-  .world-clock { flex:0 0 auto; width:clamp(46px,6.2vw,92px); height:clamp(46px,6.2vw,92px); }
+  .world-clock { flex:0 0 auto; width:calc(var(--ws,1) * clamp(46px,min(6.2vw,10vh),92px)); height:calc(var(--ws,1) * clamp(46px,min(6.2vw,10vh),92px)); }
   .world-clock .face { fill:#0b1727; stroke:#355777; stroke-width:3; }
   .world-card.night .world-clock .face { fill:#050a14; }
   .world-clock .tick { stroke:#4a6d8c; stroke-width:2; }
   .world-clock .hand { stroke:#c2d9ef; stroke-linecap:round; transform-origin:50px 50px; }
   .world-clock .hh { stroke-width:5; } .world-clock .mm { stroke-width:3.5; }
   .world-info { min-width:0; display:flex; flex-direction:column; gap:2px; }
-  .world-city { color:#b7d8ee; font-size:clamp(13px,1.6vw,23px); font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .world-city { color:#b7d8ee; font-size:calc(var(--ws,1) * clamp(13px,min(1.6vw,2.8vh),23px)); font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .world-card.home .world-city { color:#e8c97f; }
-  .world-time { color:#e6f3fc; font-size:clamp(24px,3.6vw,54px); line-height:1; font-variant-numeric:tabular-nums; }
-  .world-sub { color:#7f9fbc; font-size:clamp(10px,1.1vw,15px); white-space:nowrap; }
-  @media (max-width:800px) { .ov-top { grid-template-columns:1fr; } }
+  .world-time { color:#e6f3fc; font-size:calc(var(--ws,1) * clamp(24px,min(3.6vw,6.4vh),54px)); line-height:1; font-variant-numeric:tabular-nums; }
+  .world-sub { color:#7f9fbc; font-size:calc(var(--ws,1) * clamp(10px,min(1.1vw,2vh),15px)); white-space:nowrap; }
+  @media (max-width:800px) { .ov-top { grid-template-columns:1fr; } .world-grid { grid-template-columns:repeat(2,minmax(0,1fr)) !important; } }
+  .live-selection[hidden] { display:none; }
+  .live-selection-head { display:inline-flex; align-items:center; gap:6px; margin-right:6px; }
+  .live-bulk { padding:3px 10px; border:1px solid #355777; border-radius:12px; background:#0d1d30; font-size:11px; color:#b7d8ee; cursor:pointer; }
+  .live-bulk:hover { border-color:var(--accent); color:var(--accent); }
+  .live-track { transition:transform .7s cubic-bezier(.22,.7,.25,1), opacity .2s ease; }
+  .live-track.fading { opacity:0; }
+  .world-card { position:relative; }
+  .world-x { position:absolute; top:5px; right:6px; width:34px; height:34px; border-radius:50%; border:1px solid transparent; background:transparent; color:#6f8ca8; font-size:18px; line-height:1; cursor:pointer; }
+  .world-x:hover, .world-x:active { border-color:#527fa3; color:#e6f3fc; background:#0b1727; }
+  .world-hidden { display:flex; flex-wrap:wrap; align-items:center; gap:8px; flex-shrink:0; color:#7898b6; font-size:13px; }
+  .world-hidden button { padding:5px 12px; border:1px solid #355777; border-radius:99px; background:#0d1d30; color:#b7d8ee; font-size:13px; cursor:pointer; }
+  .world-empty { grid-column:1/-1; display:grid; place-items:center; color:#7898b6; font-size:clamp(14px,1.6vw,22px); }
+  .pc-view { display:flex; flex-direction:column; gap:12px; padding:16px 24px; }
+  .pc-view[hidden] { display:none; }
+  .pc-controls, .pc-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+  .pc-controls label { color:var(--muted); font-size:12px; display:inline-flex; align-items:center; gap:6px; }
+  .pc-view select, .pc-view input[type=date] { background:#0d1117; border:1px solid var(--border); color:var(--text); padding:7px 8px; border-radius:6px; font-size:13px; }
+  .pc-view button { background:#0d1117; border:1px solid var(--border); color:var(--text); border-radius:6px; padding:7px 11px; cursor:pointer; font-size:13px; }
+  .pc-view button:hover { border-color:var(--accent); color:var(--accent); }
+  .pc-rows { display:flex; flex-direction:column; gap:8px; }
+  .pc-row { padding:8px 10px; border:1px solid var(--border); border-left:6px solid var(--c); border-radius:8px; background:var(--card); }
+  .pc-row .pc-sep { color:var(--muted); }
+  .pc-chart-wrap { position:relative; height:min(62vh,580px); min-height:300px; padding:10px; border:1px solid var(--border); border-radius:10px; background:var(--card); }
+  .pc-msg { color:var(--muted); font-size:13px; }
+  .pc-table table { width:100%; border-collapse:collapse; font-size:13px; }
+  .pc-table th, .pc-table td { padding:6px 10px; border-bottom:1px solid var(--border); text-align:right; white-space:nowrap; }
+  .pc-table th:first-child, .pc-table td:first-child { text-align:left; }
+  .pc-table th { color:var(--muted); font-weight:600; }
+  .pc-dot { display:inline-block; width:10px; height:10px; margin-right:7px; border-radius:50%; background:var(--c); }
   .live-nav { display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:8px; max-height:96px; overflow-y:auto; }
   .live-nav .live-dot { width:auto; min-width:42px; height:34px; padding:0 12px; border-radius:18px; color:var(--muted); }
   .live-nav .live-dot.active { color:#fff; background:var(--accent); border-color:var(--accent); }
@@ -724,23 +753,29 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 <nav class="app-tabs" aria-label="Hauptansichten">
   <button class="app-tab active" id="app-tab-live" aria-selected="true" onclick="switchAppView('live')">Live</button>
   <button class="app-tab" id="app-tab-data" aria-selected="false" onclick="switchAppView('data')">Daten</button>
+  <button class="app-tab" id="app-tab-pc" aria-selected="false" onclick="switchAppView('pc')">Zeitraum-Vergleich</button>
 </nav>
 <section class="live-view" id="app-live" aria-label="Live-Karussell">
   <div class="live-controls">
     <label for="liveInterval">Intervall (Sekunden)</label>
     <input id="liveInterval" type="number" min="1" max="3600" step="1" value="15">
     <button type="button" onclick="applyLiveInterval()">Übernehmen</button>
+    <button type="button" id="selectionToggle" aria-expanded="false" onclick="toggleLiveSelection()">Auswahl ▸</button>
     <button type="button" id="pauseButton" onclick="toggleLivePause()">⏸ Pause</button>
     <button type="button" id="fullscreenButton" onclick="toggleLiveFullscreen()">Vollbild</button>
     <span class="live-status" id="liveStatus" role="status" aria-live="polite">Wechsel alle 15 Sekunden</span>
     <span class="live-status" id="liveDataStatus" role="status" aria-live="polite">Datenprüfung alle 60 Sekunden</span>
   </div>
-  <div class="live-selection" aria-label="Karussell-Inhalte wählen">
+  <div class="live-selection" id="liveSelection" hidden aria-label="Karussell-Inhalte wählen">
     <div class="live-selection-group" id="liveModuleChoices">
-      <span class="live-selection-label">Räume</span>
+      <span class="live-selection-head"><span class="live-selection-label">Räume</span>
+        <button type="button" class="live-bulk" data-bulk="liveModuleChoices" data-state="1">Alle</button>
+        <button type="button" class="live-bulk" data-bulk="liveModuleChoices" data-state="0">Keine</button></span>
     </div>
     <div class="live-selection-group" id="livePageChoices">
-      <span class="live-selection-label">Seiten</span>
+      <span class="live-selection-head"><span class="live-selection-label">Seiten</span>
+        <button type="button" class="live-bulk" data-bulk="livePageChoices" data-state="1">Alle</button>
+        <button type="button" class="live-bulk" data-bulk="livePageChoices" data-state="0">Keine</button></span>
     </div>
   </div>
   <div class="live-stage" id="liveStage">
@@ -749,6 +784,21 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   <button type="button" class="live-exit-fs live-pause-fs" id="livePauseFs" aria-label="Karussell pausieren" onclick="toggleLivePause()">⏸</button>
   <button type="button" class="live-exit-fs" id="liveExitFs" aria-label="Vollbild beenden" onclick="toggleLiveFullscreen()">✕</button>
   <div class="live-nav" id="liveNav" aria-label="Karussell-Seiten"></div>
+</section>
+<section class="pc-view" id="app-pc" hidden aria-label="Zeitraum-Vergleich">
+  <div class="pc-controls">
+    <label>Messgröße <select id="pcSensor"></select></label>
+    <label>Auflösung <select id="pcAgg">
+      <option value="auto">Automatisch</option><option value="raw">Rohwerte</option>
+      <option value="hourly">Stündlich</option><option value="daily">Täglich</option><option value="weekly">Wöchentlich</option>
+    </select></label>
+    <label><input type="checkbox" id="pcOverlay"> Zeiträume übereinanderlegen (Tag 1, 2, …)</label>
+    <button type="button" id="pcAdd">+ Reihe hinzufügen</button>
+  </div>
+  <div class="pc-rows" id="pcRows"></div>
+  <div class="pc-msg" id="pcMsg"></div>
+  <div class="pc-chart-wrap"><canvas id="pcChart" aria-label="Vergleich der gewählten Zeiträume"></canvas></div>
+  <div class="pc-table" id="pcTable"></div>
 </section>
 <div class="layout" id="app-data" hidden>
   <div class="sidebar">
@@ -921,8 +971,26 @@ function updateLivePage() {
 }
 
 function showLivePage(index) {
-  if (!livePages.length) return;
-  livePage = (index + livePages.length) % livePages.length;
+  const count = livePages.length;
+  if (!count) return;
+  const target = (index + count) % count;
+  if (count > 1 && (index < 0 || index >= count)) {
+    // Ende erreicht: sanft ausblenden, zur anderen Seite springen, einblenden
+    const track = document.getElementById('liveTrack');
+    clearTimeout(liveTimer);
+    track.classList.add('fading');
+    setTimeout(() => {
+      track.classList.add('dragging');
+      livePage = target;
+      updateLivePage();
+      void track.offsetWidth;
+      track.classList.remove('dragging');
+      requestAnimationFrame(() => track.classList.remove('fading'));
+      scheduleLiveAdvance();
+    }, 220);
+    return;
+  }
+  livePage = target;
   updateLivePage();
   scheduleLiveAdvance();
 }
@@ -997,8 +1065,8 @@ function liveChoice(label, group, value, checked) {
 function buildLiveSelectors() {
   const modules = document.getElementById('liveModuleChoices');
   const pages = document.getElementById('livePageChoices');
-  modules.replaceChildren(modules.querySelector('.live-selection-label'));
-  pages.replaceChildren(pages.querySelector('.live-selection-label'));
+  modules.replaceChildren(modules.querySelector('.live-selection-head'));
+  pages.replaceChildren(pages.querySelector('.live-selection-head'));
   const roomNames = [...new Set([
     ...(PAYLOAD.locked_modules || []),
     ...PAYLOAD.modules.filter(module => /wohnzimmer|schlafzimmer|zimmer/i.test(module)),
@@ -1053,10 +1121,42 @@ function buildLiveSelectors() {
         else selectedSensors.delete(input.value);
         liveSettings.pages.sensors = [...selectedSensors];
       }
+      if (liveBulk) return;
       saveLiveSettings();
       renderLiveCarousel();
     });
   });
+}
+
+let liveBulk = false;
+function setLiveGroup(groupId, checked) {
+  liveBulk = true;
+  document.querySelectorAll(`#${groupId} input`).forEach(input => {
+    if (input.checked !== checked) {
+      input.checked = checked;
+      input.dispatchEvent(new Event('change'));
+    }
+  });
+  liveBulk = false;
+  saveLiveSettings();
+  renderLiveCarousel();
+}
+document.addEventListener('click', event => {
+  const button = event.target.closest('.live-bulk');
+  if (button) setLiveGroup(button.dataset.bulk, button.dataset.state === '1');
+});
+
+const LIVE_SELECTION_KEY = 'netatmo-live-selection-open';
+function applyLiveSelectionState(open) {
+  document.getElementById('liveSelection').hidden = !open;
+  const toggle = document.getElementById('selectionToggle');
+  toggle.textContent = open ? 'Auswahl ▾' : 'Auswahl ▸';
+  toggle.setAttribute('aria-expanded', String(open));
+}
+function toggleLiveSelection() {
+  const open = document.getElementById('liveSelection').hidden;
+  applyLiveSelectionState(open);
+  try { localStorage.setItem(LIVE_SELECTION_KEY, open ? '1' : '0'); } catch (error) { /* egal */ }
 }
 
 function renderLiveCarousel() {
@@ -1159,6 +1259,7 @@ function renderLiveCarousel() {
         if (event.key === 'Enter') unlockButton.click();
       });
     }
+    if (page.type === 'world') attachWorldHandlers(slide);
     track.appendChild(slide);
 
     const button = document.createElement('button');
@@ -1501,22 +1602,65 @@ const WORLD_CITIES = [
   ['Indianapolis', 'America/Indiana/Indianapolis'], ['San Francisco', 'America/Los_Angeles'],
 ];
 
+const WORLD_HIDDEN_KEY = 'netatmo-live-world-hidden';
+function loadWorldHidden() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(WORLD_HIDDEN_KEY) || '[]');
+    return Array.isArray(saved) ? saved.filter(name => WORLD_CITIES.some(c => c[0] === name)) : [];
+  } catch (error) { return []; }
+}
+let worldHidden = loadWorldHidden();
+function saveWorldHidden() {
+  try { localStorage.setItem(WORLD_HIDDEN_KEY, JSON.stringify(worldHidden)); } catch (error) { /* egal */ }
+}
+
 function worldMarkup() {
   const ticks = Array.from({ length: 12 }, (_, i) => {
     const a = i * 30 * Math.PI / 180;
     return `<line class="tick" x1="${(50 + 40 * Math.sin(a)).toFixed(1)}" y1="${(50 - 40 * Math.cos(a)).toFixed(1)}" x2="${(50 + 46 * Math.sin(a)).toFixed(1)}" y2="${(50 - 46 * Math.cos(a)).toFixed(1)}"/>`;
   }).join('');
-  const cards = WORLD_CITIES.map(([name, tz, home], i) => `<div class="world-card${home ? ' home' : ''}" data-world="${i}">
+  const visible = WORLD_CITIES.map((city, i) => [city, i]).filter(([city]) => !worldHidden.includes(city[0]));
+  const n = visible.length;
+  const cols = n <= 1 ? 1 : n <= 3 ? n : n <= 4 ? 2 : n <= 9 ? 3 : 4;
+  const scale = n <= 1 ? 1.8 : n <= 4 ? 1.4 : n <= 6 ? 1.2 : n <= 9 ? 1.1 : 1;
+  const cards = visible.map(([[name, tz, home], i]) => `<div class="world-card${home ? ' home' : ''}" data-world="${i}">
       <svg class="world-clock" viewBox="0 0 100 100" aria-hidden="true"><circle class="face" cx="50" cy="50" r="47"/>${ticks}
         <line class="hand hh" x1="50" y1="50" x2="50" y2="28"/><line class="hand mm" x1="50" y1="50" x2="50" y2="16"/></svg>
       <div class="world-info"><div class="world-city">${escapeLiveHtml(name)}</div>
         <div class="world-time" data-w="time">--:--</div><div class="world-sub" data-w="sub"></div></div>
+      <button type="button" class="world-x" data-world-hide="${escapeLiveHtml(name)}" aria-label="${escapeLiveHtml(name)} ausblenden">✕</button>
     </div>`).join('');
+  const hiddenBar = worldHidden.length
+    ? `<div class="world-hidden"><span>Ausgeblendet:</span>${worldHidden.map(name =>
+      `<button type="button" data-world-show="${escapeLiveHtml(name)}">+ ${escapeLiveHtml(name)}</button>`).join('')}
+        <button type="button" data-world-show="*">Alle einblenden</button></div>`
+    : '';
   return `<section class="live-page-panel world-panel">
     <div class="live-page-head"><div><div class="live-room-kicker"></div><h2>Weltzeit</h2></div>
-      <span class="live-room-footer">Zeitunterschied zu Lörrach</span></div>
-    <div class="world-grid">${cards}</div>
+      <span class="live-room-footer">Zeitunterschied zu Lörrach · ✕ blendet eine Stadt aus</span></div>
+    <div class="world-grid" style="--cols:${cols};--ws:${scale}">${cards || '<div class="world-empty">Alle Städte sind ausgeblendet – unten wieder einblenden.</div>'}</div>
+    ${hiddenBar}
   </section>`;
+}
+
+function attachWorldHandlers(slide) {
+  slide.addEventListener('click', event => {
+    const hide = event.target.closest('[data-world-hide]');
+    const show = event.target.closest('[data-world-show]');
+    if (!hide && !show) return;
+    if (hide) {
+      if (!worldHidden.includes(hide.dataset.worldHide)) worldHidden.push(hide.dataset.worldHide);
+    } else if (show.dataset.worldShow === '*') {
+      worldHidden = [];
+    } else {
+      worldHidden = worldHidden.filter(name => name !== show.dataset.worldShow);
+    }
+    saveWorldHidden();
+    slide.innerHTML = worldMarkup();
+    const kicker = slide.querySelector('.live-room-kicker');
+    if (kicker) kicker.textContent = '';
+    updateWorld(slide);
+  });
 }
 
 function updateWorld(slide) {
@@ -1552,6 +1696,241 @@ function tickLive() {
 }
 setInterval(tickLive, 1000);
 
+
+/* ── Zeitraum-Vergleich ── */
+const PC_KEY = 'netatmo-period-compare-v1';
+const PC_COLORS = ['#78bce4', '#e0a458', '#a393ea', '#5fc9a5', '#ef8f80', '#e8c97f', '#8fb6cf', '#c78278'];
+let pcState = null, pcChart = null, pcBuilt = false;
+
+function pcModules() {
+  return [...new Set([...PAYLOAD.modules, ...(PAYLOAD.locked_modules || [])])];
+}
+function pcPoints(sensor, module) { return PAYLOAD.data[sensor]?.[module] || []; }
+function pcDateStr(ts) {
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+function pcDefaultState() {
+  const sensor = PAYLOAD.sensors.find(name => /^temp/i.test(name)) || PAYLOAD.sensors[0];
+  let latest = 0;
+  Object.values(PAYLOAD.data[sensor] || {}).forEach(points => {
+    if (points.length) latest = Math.max(latest, points[points.length - 1][0]);
+  });
+  if (!latest) latest = Date.now();
+  const to = pcDateStr(latest), from = pcDateStr(latest - 29 * 86400000);
+  const modules = pcModules();
+  const withData = modules.filter(module => pcPoints(sensor, module).length);
+  const pick = [...withData, ...modules.filter(module => !withData.includes(module))].slice(0, 2);
+  return { sensor, agg: 'auto', overlay: true, rows: pick.map(module => ({ module, from, to })) };
+}
+function pcLoadState() {
+  const fallback = pcDefaultState();
+  try {
+    const saved = JSON.parse(localStorage.getItem(PC_KEY) || 'null');
+    const dateOk = value => /^\d{4}-\d{2}-\d{2}$/.test(value);
+    if (!saved || !PAYLOAD.sensors.includes(saved.sensor) || !Array.isArray(saved.rows)) return fallback;
+    const modules = pcModules();
+    const rows = saved.rows.filter(row => modules.includes(row.module) && dateOk(row.from) && dateOk(row.to))
+      .slice(0, 8);
+    if (!rows.length) return fallback;
+    return {
+      sensor: saved.sensor, rows,
+      agg: ['auto', 'raw', 'hourly', 'daily', 'weekly'].includes(saved.agg) ? saved.agg : 'auto',
+      overlay: saved.overlay !== false,
+    };
+  } catch (error) { return fallback; }
+}
+function pcSave() {
+  try { localStorage.setItem(PC_KEY, JSON.stringify(pcState)); } catch (error) { /* egal */ }
+}
+
+function pcRenderRows() {
+  const box = document.getElementById('pcRows');
+  const modules = pcModules();
+  box.replaceChildren();
+  pcState.rows.forEach((row, i) => {
+    const el = document.createElement('div');
+    el.className = 'pc-row';
+    el.style.setProperty('--c', PC_COLORS[i % PC_COLORS.length]);
+    const options = modules.map(module => {
+      const locked = PAYLOAD.locked_modules?.includes(module) && !pcPoints(pcState.sensor, module).length;
+      return `<option value="${escapeLiveHtml(module)}"${module === row.module ? ' selected' : ''}>${locked ? '🔒 ' : ''}${escapeLiveHtml(module)}</option>`;
+    }).join('');
+    el.innerHTML = `<select data-i="${i}" data-f="module" aria-label="Station">${options}</select>
+      <input type="date" data-i="${i}" data-f="from" value="${row.from}" aria-label="Von">
+      <span class="pc-sep">bis</span>
+      <input type="date" data-i="${i}" data-f="to" value="${row.to}" aria-label="Bis">
+      <button type="button" data-act="shift" data-i="${i}" title="Zeile mit einem Jahr früher kopieren">⧉ Vorjahr</button>
+      <button type="button" data-act="remove" data-i="${i}" aria-label="Reihe entfernen"${pcState.rows.length <= 1 ? ' disabled' : ''}>✕</button>`;
+    box.appendChild(el);
+  });
+}
+
+function pcBuildUI() {
+  const sensorSelect = document.getElementById('pcSensor');
+  sensorSelect.innerHTML = PAYLOAD.sensors.map(name =>
+    `<option value="${escapeLiveHtml(name)}">${escapeLiveHtml(liveSensorLabel(name))}${PAYLOAD.units[name] ? ' (' + escapeLiveHtml(PAYLOAD.units[name]) + ')' : ''}</option>`).join('');
+  sensorSelect.value = pcState.sensor;
+  document.getElementById('pcAgg').value = pcState.agg;
+  document.getElementById('pcOverlay').checked = pcState.overlay;
+  sensorSelect.addEventListener('change', () => { pcState.sensor = sensorSelect.value; pcSave(); pcRenderRows(); pcRun(); });
+  document.getElementById('pcAgg').addEventListener('change', event => { pcState.agg = event.target.value; pcSave(); pcRun(); });
+  document.getElementById('pcOverlay').addEventListener('change', event => { pcState.overlay = event.target.checked; pcSave(); pcRun(); });
+  document.getElementById('pcAdd').addEventListener('click', () => {
+    if (pcState.rows.length >= 8) return;
+    const last = pcState.rows[pcState.rows.length - 1];
+    pcState.rows.push({ ...last });
+    pcSave(); pcRenderRows(); pcRun();
+  });
+  const rows = document.getElementById('pcRows');
+  rows.addEventListener('change', event => {
+    const input = event.target.closest('[data-f]');
+    if (!input) return;
+    const row = pcState.rows[+input.dataset.i];
+    if (input.value) row[input.dataset.f] = input.value;
+    if (row.from > row.to) { const t = row.from; row.from = row.to; row.to = t; pcRenderRows(); }
+    pcSave(); pcRun();
+  });
+  rows.addEventListener('click', event => {
+    const button = event.target.closest('[data-act]');
+    if (!button) return;
+    const i = +button.dataset.i;
+    if (button.dataset.act === 'remove' && pcState.rows.length > 1) {
+      pcState.rows.splice(i, 1);
+    } else if (button.dataset.act === 'shift' && pcState.rows.length < 8) {
+      const row = pcState.rows[i];
+      const back = value => { const d = new Date(value + 'T00:00:00'); d.setFullYear(d.getFullYear() - 1); return pcDateStr(d.getTime()); };
+      pcState.rows.splice(i + 1, 0, { module: row.module, from: back(row.from), to: back(row.to) });
+    }
+    pcSave(); pcRenderRows(); pcRun();
+  });
+  pcRenderRows();
+}
+
+function pcAggMode(spanMs) {
+  if (pcState.agg !== 'auto') return pcState.agg;
+  const days = spanMs / 86400000;
+  return days <= 3 ? 'raw' : days <= 21 ? 'hourly' : days <= 250 ? 'daily' : 'weekly';
+}
+function pcBucket(ts, mode) {
+  if (mode === 'hourly') return Math.floor(ts / 3600000) * 3600000;
+  const d = new Date(ts);
+  d.setHours(0, 0, 0, 0);
+  if (mode === 'weekly') d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d.getTime();
+}
+function pcSeries(row, mode, sum) {
+  const t0 = new Date(row.from + 'T00:00:00').getTime();
+  const t1 = new Date(row.to + 'T00:00:00').getTime() + 86400000;
+  const pts = pcPoints(pcState.sensor, row.module).filter(([ts, v]) => ts >= t0 && ts < t1 && v != null);
+  let out;
+  if (mode === 'raw') {
+    out = pts.map(([ts, v]) => ({ ts, v }));
+  } else {
+    const buckets = new Map();
+    pts.forEach(([ts, v]) => {
+      const key = pcBucket(ts, mode), e = buckets.get(key);
+      if (e) { e.s += v; e.n += 1; } else buckets.set(key, { s: v, n: 1 });
+    });
+    out = [...buckets.entries()].sort((a, b) => a[0] - b[0])
+      .map(([ts, e]) => ({ ts, v: sum ? e.s : e.s / e.n }));
+  }
+  let min = Infinity, max = -Infinity, total = 0;
+  pts.forEach(([, v]) => { if (v < min) min = v; if (v > max) max = v; total += v; });
+  return { t0, t1, out, n: pts.length, min, max, mean: pts.length ? total / pts.length : null };
+}
+
+function pcRun() {
+  if (!pcState) return;
+  const msg = document.getElementById('pcMsg');
+  const unit = PAYLOAD.units[pcState.sensor] || '';
+  const sum = /rain|regen/i.test(pcState.sensor);
+  const spans = pcState.rows.map(row => new Date(row.to + 'T00:00:00') - new Date(row.from + 'T00:00:00') + 86400000);
+  const mode = pcAggMode(Math.max(...spans));
+  const fmtDay = value => new Date(value + 'T00:00:00').toLocaleDateString('de-DE');
+  const series = pcState.rows.map((row, i) => ({ row, i, ...pcSeries(row, mode, sum) }));
+  const anyData = series.some(item => item.out.length);
+  const lockedMissing = pcState.rows.some(row =>
+    PAYLOAD.locked_modules?.includes(row.module) && !pcPoints(pcState.sensor, row.module).length);
+  msg.textContent = !anyData
+    ? 'Für die gewählten Stationen und Zeiträume gibt es keine Daten.' +
+      (lockedMissing ? ' Innenraum-Stationen sind gesperrt – bitte im Live-Tab entsperren.' : '')
+    : (lockedMissing ? 'Hinweis: Mindestens eine Innenraum-Station ist noch gesperrt (Live-Tab entsperren).' : '') +
+      ` Auflösung: ${{ raw: 'Rohwerte', hourly: 'Stundenmittel', daily: 'Tagesmittel', weekly: 'Wochenmittel' }[mode]
+      .replace('mittel', sum ? 'summe' : 'mittel')}`;
+  const overlay = pcState.overlay;
+  const DAY = 86400000;
+  const spanDays = Math.max(...spans) / DAY;
+  const stepsDays = [1, 2, 5, 7, 14, 30, 61, 91, 183];
+  const stepMs = spanDays <= 3 ? 6 * 3600000 : (stepsDays.find(d => spanDays / d <= 14) || 365) * DAY;
+  const datasets = series.map(item => ({
+    label: `${item.row.module} · ${fmtDay(item.row.from)}–${fmtDay(item.row.to)}`,
+    data: item.out.map(p => ({ x: overlay ? p.ts - item.t0 : p.ts, y: p.v, ts: p.ts })),
+    borderColor: PC_COLORS[item.i % PC_COLORS.length],
+    backgroundColor: PC_COLORS[item.i % PC_COLORS.length],
+    borderWidth: 2, tension: .15,
+    pointRadius: item.out.length <= 60 ? 3 : 0, pointHitRadius: 10,
+  }));
+  const xScale = overlay
+    ? {
+      type: 'linear', ticks: {
+        stepSize: stepMs, color: '#8b949e', maxRotation: 0,
+        callback: value => {
+          const day = Math.floor((value + 5400000) / DAY) + 1;
+          if (stepMs >= DAY) return `Tag ${day}`;
+          return `Tag ${day}, ${pad2(Math.round(((value % DAY) + DAY) % DAY / 3600000) % 24)}:00`;
+        },
+      },
+      grid: { color: '#21262d' },
+    }
+    : { type: 'time', ticks: { color: '#8b949e' }, grid: { color: '#21262d' } };
+  const config = {
+    type: 'line', data: { datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false, parsing: false,
+      interaction: { mode: 'nearest', axis: 'x', intersect: false },
+      scales: {
+        x: xScale,
+        y: { title: { display: Boolean(unit), text: unit, color: '#8b949e' }, ticks: { color: '#8b949e' }, grid: { color: '#21262d' } },
+      },
+      plugins: {
+        datalabels: { display: false },
+        legend: { labels: { color: '#c9d1d9', usePointStyle: true } },
+        tooltip: {
+          callbacks: {
+            title: items => items.length
+              ? new Date(items[0].raw.ts).toLocaleString('de-DE', mode === 'raw' || mode === 'hourly'
+                ? { dateStyle: 'medium', timeStyle: 'short' } : { dateStyle: 'medium' }) : '',
+            label: item => `${item.dataset.label.split(' · ')[0]}: ${Number(item.raw.y).toLocaleString('de-DE', { maximumFractionDigits: 2 })} ${unit}`,
+          },
+        },
+      },
+    },
+  };
+  if (pcChart) pcChart.destroy();
+  pcChart = new Chart(document.getElementById('pcChart').getContext('2d'), config);
+
+  const f = value => value == null || !isFinite(value) ? '—'
+    : Number(value).toLocaleString('de-DE', { maximumFractionDigits: 2 });
+  document.getElementById('pcTable').innerHTML = `<table><thead><tr>
+      <th>Reihe</th><th>Zeitraum</th><th>Messwerte</th><th>Min</th><th>Ø</th><th>Max</th></tr></thead><tbody>${
+    series.map(item => `<tr style="--c:${PC_COLORS[item.i % PC_COLORS.length]}">
+      <td><span class="pc-dot"></span>${escapeLiveHtml(item.row.module)}</td>
+      <td>${fmtDay(item.row.from)} – ${fmtDay(item.row.to)}</td><td>${item.n.toLocaleString('de-DE')}</td>
+      <td>${f(item.min)} ${escapeLiveHtml(unit)}</td><td>${f(item.mean)} ${escapeLiveHtml(unit)}</td><td>${f(item.max)} ${escapeLiveHtml(unit)}</td></tr>`).join('')}
+    </tbody></table>`;
+}
+
+function pcShow() {
+  if (!pcBuilt) { pcState = pcLoadState(); pcBuildUI(); pcBuilt = true; }
+  pcRun();
+}
+function pcRefresh() {
+  if (!pcBuilt) return;
+  pcRenderRows();
+  if (!document.getElementById('app-pc').hidden) pcRun();
+}
+
 function applyLiveInterval() {
   const input = document.getElementById('liveInterval');
   const seconds = Number(input.value);
@@ -1567,15 +1946,16 @@ function applyLiveInterval() {
 }
 
 function switchAppView(view) {
-  const live = view === 'live';
-  document.getElementById('app-live').hidden = !live;
-  document.getElementById('app-data').hidden = live;
-  document.getElementById('app-tab-live').classList.toggle('active', live);
-  document.getElementById('app-tab-live').setAttribute('aria-selected', String(live));
-  document.getElementById('app-tab-data').classList.toggle('active', !live);
-  document.getElementById('app-tab-data').setAttribute('aria-selected', String(!live));
-  if (!live) {
+  ['live', 'data', 'pc'].forEach(name => {
+    document.getElementById(`app-${name}`).hidden = name !== view;
+    const tab = document.getElementById(`app-tab-${name}`);
+    tab.classList.toggle('active', name === view);
+    tab.setAttribute('aria-selected', String(name === view));
+  });
+  if (view === 'data') {
     requestAnimationFrame(() => requestAnimationFrame(() => renderCurrentView()));
+  } else if (view === 'pc') {
+    requestAnimationFrame(() => pcShow());
   }
 }
 
@@ -1635,7 +2015,10 @@ document.addEventListener('fullscreenchange', () => {
         return;
       }
     }
-    if (dragging) track.style.transform = `translateX(calc(-${livePage * 100}% + ${dx}px))`;
+    if (dragging) {
+      const atEdge = (livePage === 0 && dx > 0) || (livePage === livePages.length - 1 && dx < 0);
+      track.style.transform = `translateX(calc(-${livePage * 100}% + ${atEdge ? dx * 0.35 : dx}px))`;
+    }
   });
   const finish = () => {
     if (!active) return;
@@ -1961,6 +2344,7 @@ async function unlockIndoor(inputId = 'indoorPwInput', messageId = 'indoorLockMs
     buildChips('moduleChips', PAYLOAD.modules, selModules);
     buildChips('sensorChips', PAYLOAD.sensors, selSensors);
     applyFilters();
+    if (typeof pcRefresh === 'function') pcRefresh();
   } catch (e) {
     msgEl.classList.add('err');
     msgEl.textContent = '❌ Fehler beim Entschlüsseln: ' + e.message;
@@ -6117,6 +6501,8 @@ function resetFilters() {
 /* ── Init ── */
 window.addEventListener('load', () => {
   document.getElementById('liveInterval').value = '15';
+  try { applyLiveSelectionState(localStorage.getItem(LIVE_SELECTION_KEY) === '1'); }
+  catch (error) { applyLiveSelectionState(false); }
   buildLiveSelectors();
   renderLiveCarousel();
   if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
