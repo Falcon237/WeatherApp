@@ -19,6 +19,7 @@ on:
       - password_lock.py
       - archive_store.py
       - live_loop.py
+      - heating.py
       - .github/workflows/update_weatherapp.yml
 
 # Ein neuer Lauf ersetzt den laufenden (Token-Rotation wird sofort gesichert).

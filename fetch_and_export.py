@@ -29,6 +29,7 @@ from urllib import parse as urllib_parse
 from urllib import request as urllib_request
 
 import archive_store
+import heating
 import password_lock
 
 # ── Konfiguration ──────────────────────────────────────────────────────────────
@@ -214,7 +215,7 @@ def merge_data(existing: list, new_rows: list) -> tuple[list, int]:
 
 # ── HTML-Generierung ───────────────────────────────────────────────────────────
 
-def prepare_payload(data: list) -> dict:
+def prepare_payload(data: list, heat: tuple | None = None) -> dict:
     """Wie prepare_chart_payload in netatmo_viewer.py (ohne tkinter)."""
     module_colors = [
         '#4dc9f6', '#f67019', '#f53794', '#537bc4',
@@ -251,6 +252,15 @@ def prepare_payload(data: list) -> dict:
         if password and locked_data:
             payload['locked_enc'] = password_lock.encrypt_json(
                 locked_data, password)
+
+    if heat:
+        heat_rooms, heat_data = heat
+        names = [r['name'] for r in heat_rooms]
+        password = password_lock.get_viewer_password()
+        if names and password:
+            payload['heating_rooms'] = names
+            payload['heating_enc'] = password_lock.encrypt_json(
+                heat_data, password, salt=password_lock.fixed_salt())
 
     return payload
 
@@ -435,7 +445,15 @@ def main() -> None:
 
     # ── HTML generieren ───────────────────────────────────────────────────────
     print('Generiere HTML…')
-    payload = prepare_payload(merged)
+    heat = None
+    print('Lade Heizungsdaten…')
+    try:
+        heat = heating.fetch_history(_api_get, access_token)
+    except heating.HeatingUnavailable as problem:
+        print(f'Heizung übersprungen: {problem}')
+    except Exception as exc:  # noqa: BLE001  (Heizung darf den Export nie stoppen)
+        print(f'WARNUNG Heizung: {type(exc).__name__}: {exc}')
+    payload = prepare_payload(merged, heat)
     html = generate_html(payload)
     write_html(html, payload)
 

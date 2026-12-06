@@ -86,6 +86,11 @@ def _keystream(key: bytes, nonce: bytes, length: int) -> bytes:
     return bytes(out[:length])
 
 
+def fixed_salt() -> bytes:
+    """Fester (nicht geheimer) Salt, damit der Browser den Schluessel nur einmal ableitet."""
+    return hashlib.sha256(b'netatmo-live-salt-v1').digest()[:16]
+
+
 def encrypt_json(obj: dict, password: str, salt: bytes | None = None) -> dict:
     """Verschluesselt obj (JSON-serialisierbar) mit password.
 

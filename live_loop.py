@@ -31,6 +31,7 @@ import time
 from pathlib import Path
 
 import fetch_and_export as fx
+import heating
 import password_lock
 
 RUN_MINUTES = float(os.environ.get('LIVE_RUN_MINUTES', '340'))
@@ -43,7 +44,7 @@ DATA_FILE = Path(__file__).resolve().parent / 'docs' / 'data.json'
 
 def live_salt() -> bytes:
     """Fester (nicht geheimer) Salt, damit der Browser den Schlüssel cachen kann."""
-    return hashlib.sha256(b'netatmo-live-salt-v1').digest()[:16]
+    return password_lock.fixed_salt()
 
 
 class Auth:
@@ -131,7 +132,7 @@ def poll(access_token: str, store: dict) -> int:
     return added
 
 
-def build_live(store: dict) -> dict:
+def build_live(store: dict, heat_store: dict | None = None) -> dict:
     now_ms = int(time.time() * 1000)
     cutoff = now_ms - KEEP_MS
     chart: dict = {}
@@ -150,6 +151,12 @@ def build_live(store: dict) -> dict:
         if password and locked:
             out['locked_enc'] = password_lock.encrypt_json(
                 locked, password, salt=live_salt())
+    if heat_store and any(s for e in heat_store.values() for s in e.values()):
+        heating.trim(heat_store, KEEP_MS)
+        password = password_lock.get_viewer_password()
+        if password:
+            out['heating_enc'] = password_lock.encrypt_json(
+                heat_store, password, salt=live_salt())
     return out
 
 
@@ -200,12 +207,28 @@ def main() -> None:
     seed_store(store)
     failures = 0
     first = True
+    heat_rooms: list = []
+    heat_store: dict = {}
+    heat_ok = True
     while True:
         started = time.time()
         try:
-            added = poll(auth.ensure(), store)
+            token = auth.ensure()
+            added = poll(token, store)
+            if heat_ok:
+                try:
+                    if not heat_rooms:
+                        heat_rooms = heating.list_rooms(fx._api_get, token)
+                        if not heat_rooms:
+                            raise heating.HeatingUnavailable('keine Heizungsräume')
+                    added += heating.poll_status(fx._api_get, token, heat_rooms, heat_store)
+                except heating.HeatingUnavailable as problem:
+                    heat_ok = False
+                    print(f'Heizung übersprungen: {problem}', flush=True)
+                except Exception as exc:  # noqa: BLE001  (Heizung darf Wetterdaten nie stoppen)
+                    print(f'WARNUNG Heizung: {type(exc).__name__}: {exc}', flush=True)
             if added or first:
-                publish(build_live(store))
+                publish(build_live(store, heat_store))
                 first = False
             print(f'Runde ok: {added} neue Punkte.', flush=True)
             failures = 0

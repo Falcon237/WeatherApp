@@ -38,7 +38,7 @@ _API_RETRY_STATUS = {429, 500, 502, 503, 504}
 
 _REDIRECT_PORT = 9731          # lokaler Port für OAuth-Callback
 _REDIRECT_URI = f'http://localhost:{_REDIRECT_PORT}/callback'
-_SCOPE = 'read_station'
+_SCOPE = 'read_station read_thermostat'
 
 _APPDATA_DIR = os.path.join(
     os.environ.get('APPDATA') or os.path.expanduser('~'), 'NetatmoViewer')

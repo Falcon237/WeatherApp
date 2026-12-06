@@ -435,6 +435,16 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .live-comparison-value span { color:#91abc4; font-size:clamp(10px,.9vw,13px); }
   .live-comparison-value strong { color:#c2d9ef; font-size:clamp(17px,2vw,27px); font-weight:500; font-variant-numeric:tabular-nums; }
   .live-page-footer { display:flex; justify-content:space-between; gap:10px; color:#7898b6; font-size:clamp(11px,1vw,15px); flex-shrink:0; }
+  .heat-stats { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:clamp(8px,1.2vw,16px); flex-shrink:0; }
+  .heat-stat { display:flex; flex-direction:column; gap:4px; min-width:0; padding:clamp(8px,1.2vw,16px); border:1px solid #294763; border-left:3px solid var(--c,#78bce4); border-radius:10px; background:linear-gradient(145deg,#122b42,#0c1c2d); }
+  .heat-stat .label { color:#87a9c8; font-size:clamp(10px,.95vw,13px); letter-spacing:.06em; text-transform:uppercase; }
+  .heat-stat .value { color:#d3e6f6; font-size:clamp(20px,2.8vw,40px); line-height:1.05; font-variant-numeric:tabular-nums; }
+  .heat-stat .value small { font-size:.45em; color:#87a9c8; margin-left:3px; }
+  .heat-stat .detail { color:#91abc4; font-size:clamp(10px,.95vw,13px); min-height:1.2em; }
+  .heat-range { display:flex; gap:6px; }
+  .heat-range button { padding:5px 12px; border:1px solid #294763; border-radius:8px; background:#0c1c2d; color:#91abc4; cursor:pointer; font:inherit; font-size:clamp(11px,1vw,14px); }
+  .heat-range button.active { background:#1c4263; color:#d3e6f6; border-color:#4d91be; }
+  @media (max-width:700px) { .heat-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } }
   .live-analysis-grid { flex:1; min-height:0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); grid-template-rows:repeat(2,minmax(0,1fr)); gap:clamp(10px,1.8vw,24px); }
   .live-analysis-card { display:flex; flex-direction:column; justify-content:center; gap:8px; min-width:0; padding:clamp(12px,2vw,26px); border:1px solid #294763; border-radius:14px; background:linear-gradient(145deg,#122b42,#0c1c2d); }
   .live-analysis-card .label { color:#87a9c8; font-size:clamp(11px,1.15vw,16px); letter-spacing:.07em; text-transform:uppercase; }
@@ -928,6 +938,7 @@ function loadLiveSettings() {
       co2: true,
       humidity: true,
       analysis: true,
+      heating: true,
       compare: [
         'temperature',
         'co2',
@@ -1061,6 +1072,181 @@ function mergeLivePoints(sensor, module, points) {
   return added;
 }
 
+/* ── Heizung (smarte Heizkörperventile) ── */
+const HEAT = {};   // { Raum: { temperature:[[ts,v]], setpoint:[...], power:[...] } } – erst nach Entsperren gefüllt
+const HEAT_RANGE_KEY = 'netatmo-heat-range';
+const HEAT_RANGES = [['24h', '24 h'], ['today', 'Heute'], ['3d', '3 Tage'], ['7d', '7 Tage']];
+let heatRange = (() => { try { return localStorage.getItem(HEAT_RANGE_KEY) || '24h'; } catch (e) { return '24h'; } })();
+
+function mergeHeat(obj) {
+  let added = 0;
+  Object.entries(obj || {}).forEach(([room, series]) => {
+    const target = HEAT[room] || (HEAT[room] = { temperature: [], setpoint: [], power: [] });
+    ['temperature', 'setpoint', 'power'].forEach(key => {
+      const incoming = series[key] || [];
+      if (!incoming.length) return;
+      const map = new Map(target[key]);
+      const before = map.size;
+      incoming.forEach(([ts, value]) => map.set(ts, value));
+      added += map.size - before;
+      target[key] = [...map.entries()].sort((a, b) => a[0] - b[0]);
+    });
+  });
+  return added;
+}
+
+function heatRoomVisible(name) {
+  const selectable = [...new Set([
+    ...(PAYLOAD.locked_modules || []),
+    ...PAYLOAD.modules.filter(module => /wohnzimmer|schlafzimmer|zimmer/i.test(module)),
+  ])];
+  return !selectable.includes(name) || liveSettings.rooms.includes(name);
+}
+
+function heatWindow(latest) {
+  const day = 24 * 3600 * 1000;
+  if (heatRange === 'today') {
+    const start = new Date(); start.setHours(0, 0, 0, 0);
+    return [start.getTime(), start.getTime() + day];
+  }
+  const span = heatRange === '3d' ? 3 * day : heatRange === '7d' ? 7 * day : day;
+  return [latest - span, latest];
+}
+
+function heatBuckets(points, from, to, bucketMs) {
+  const sums = new Map();
+  points.forEach(([ts, value]) => {
+    if (ts < from || ts > to) return;
+    const key = Math.floor(ts / bucketMs) * bucketMs;
+    const entry = sums.get(key) || [0, 0];
+    entry[0] += value; entry[1] += 1;
+    sums.set(key, entry);
+  });
+  return [...sums.entries()].sort((a, b) => a[0] - b[0])
+    .map(([ts, [sum, count]]) => ({ x: ts + bucketMs / 2, y: sum / count }));
+}
+
+function heatingMarkup(page, index) {
+  const ranges = HEAT_RANGES.map(([key, label]) =>
+    `<button type="button" data-heat-range="${key}" class="${key === heatRange ? 'active' : ''}">${label}</button>`).join('');
+  const locked = !!PAYLOAD.heating_enc;
+  return `<section class="live-page-panel">
+    <div class="live-page-head"><div><div class="live-room-kicker"></div><h2>Heizung</h2></div><div class="heat-range">${ranges}</div></div>
+    <div class="heat-stats">
+      <div class="heat-stat" style="--c:#5b8def"><span class="label">Innen</span><span class="value" data-heat="temperature">—</span><span class="detail" data-heat-detail="temperature"></span></div>
+      <div class="heat-stat" style="--c:#f26b6b"><span class="label">Soll</span><span class="value" data-heat="setpoint">—</span><span class="detail" data-heat-detail="setpoint"></span></div>
+      <div class="heat-stat" style="--c:#c08a65"><span class="label">Heizleistung</span><span class="value" data-heat="power">—</span><span class="detail" data-heat-detail="power"></span></div>
+      <div class="heat-stat" style="--c:#7fd8b8"><span class="label">Außen</span><span class="value" data-heat="outdoor">—</span><span class="detail" data-heat-detail="outdoor"></span></div>
+      <div class="heat-stat" style="--c:#d8bd83"><span class="label">Ø Leistung</span><span class="value" data-heat="avg">—</span><span class="detail" data-heat-detail="avg"></span></div>
+    </div>
+    <div class="live-page-chart-wrap"><canvas id="live-chart-${index}" aria-label="${escapeLiveHtml(page.module)} Heizung Verlauf"></canvas>
+      <div class="live-page-lock" data-live-lock>${locked
+        ? '<div class="live-room-lock-row"><input type="password" autocomplete="current-password" placeholder="Innenraum-Passwort" data-live-password><button type="button" data-live-unlock>Entsperren</button></div><div class="live-room-lock-msg" data-live-lock-message role="status" aria-live="polite"></div>'
+        : 'Keine Heizungsdaten im Export. Der Netatmo-Zugang braucht den Bereich „read_thermostat“.'}</div>
+    </div>
+    <div class="live-page-footer"><span data-live-updated></span><span>Temperatur °C · Heizleistung % (rechte Achse)</span></div>
+  </section>`;
+}
+
+function updateHeatingSlide(slide, page) {
+  const lock = slide.querySelector('[data-live-lock]');
+  const data = HEAT[page.module];
+  const has = data && (data.temperature.length || data.setpoint.length);
+  lock.hidden = Boolean(has);
+  slide.querySelectorAll('[data-heat-range]').forEach(button =>
+    button.classList.toggle('active', button.dataset.heatRange === heatRange));
+  const idx = livePages.indexOf(page);
+  if (!has) {
+    if (liveCharts[idx]) { liveCharts[idx].destroy(); delete liveCharts[idx]; }
+    slide.querySelector('[data-live-updated]').textContent =
+      PAYLOAD.heating_enc ? 'Heizungsdaten gesperrt' : 'Keine Heizungsdaten verfügbar';
+    return;
+  }
+  const last = series => series.length ? series[series.length - 1] : null;
+  const lastTs = Math.max(...['temperature', 'setpoint', 'power'].map(k => last(data[k])?.[0] || 0));
+  const [from, to] = heatWindow(lastTs);
+  const view = series => series.filter(([ts]) => ts >= from && ts <= to);
+  const outdoorModule = PAYLOAD.modules.find(m => liveRoomKey(m) === 'outdoor');
+  const outdoorAll = outdoorModule ? getLiveRoomPoints(outdoorModule, 'temperature') : [];
+  const temp = view(data.temperature), set = view(data.setpoint), out = view(outdoorAll);
+
+  const fmt = (v, d = 1) => v.toLocaleString('de-DE', { maximumFractionDigits: d, minimumFractionDigits: d });
+  const setText = (key, text, detail) => {
+    slide.querySelector(`[data-heat="${key}"]`).innerHTML = text;
+    slide.querySelector(`[data-heat-detail="${key}"]`).textContent = detail || '';
+  };
+  const t = last(data.temperature), sp = last(data.setpoint), pw = last(data.power), ou = last(outdoorAll);
+  setText('temperature', t ? `${fmt(t[1])}<small>°C</small>` : '—',
+    t && sp ? (t[1] - sp[1] >= 0 ? `${fmt(t[1] - sp[1])} °C über Soll` : `${fmt(sp[1] - t[1])} °C unter Soll`) : '');
+  setText('setpoint', sp ? `${fmt(sp[1])}<small>°C</small>` : '—', '');
+  setText('power', pw ? `${fmt(pw[1], 0)}<small>%</small>` : '—',
+    pw ? (pw[1] > 0 ? 'Ventil heizt' : 'Ventil zu') : 'keine Angabe');
+  setText('outdoor', ou ? `${fmt(ou[1])}<small>°C</small>` : '—', '');
+  const power = view(data.power);
+  if (power.length) {
+    const avg = power.reduce((s, [, v]) => s + v, 0) / power.length;
+    const active = power.filter(([, v]) => v > 0).length / power.length;
+    setText('avg', `${fmt(avg, 0)}<small>%</small>`, `${fmt(active * 100, 0)} % der Zeit aktiv`);
+  } else setText('avg', '—', '');
+  slide.querySelector('[data-live-updated]').textContent = `Letzte Messung · ${formatLiveRoomTime(lastTs)}`;
+
+  const bucket = heatRange === '7d' ? 3600e3 * 2 : heatRange === '3d' ? 3600e3 : 1800e3;
+  const bars = heatBuckets(data.power, from, to, bucket);
+  const temps = [...temp, ...out, ...set].map(([, v]) => v);
+  const yMin = temps.length ? Math.floor(Math.min(...temps) - 1) : 0;
+  const yMax = temps.length ? Math.ceil(Math.max(...temps) + 1) : 25;
+  const point = ([x, y]) => ({ x, y });
+  const datasets = [
+    { type: 'bar', label: 'Heizleistung', data: bars, yAxisID: 'y2', order: 4,
+      backgroundColor: 'rgba(192,138,101,.55)', borderWidth: 0, barThickness: 'flex', maxBarThickness: 28 },
+    { type: 'line', label: 'Außentemperatur', data: out.map(point), yAxisID: 'y', order: 3,
+      borderColor: '#7fd8b8', borderWidth: 2, pointRadius: 0, tension: .2 },
+    { type: 'line', label: 'Soll', data: set.map(point), yAxisID: 'y', order: 2, stepped: 'before',
+      borderColor: '#f26b6b', borderWidth: 1.6, pointRadius: 0 },
+    { type: 'line', label: 'Innen', data: temp.map(point), yAxisID: 'y', order: 1,
+      borderColor: '#5b8def', borderWidth: 3, pointRadius: 0, pointHitRadius: 12, tension: .25 },
+  ];
+  const config = {
+    type: 'bar',
+    data: { datasets },
+    options: {
+      animation: { duration: 350 }, maintainAspectRatio: false, normalized: true, parsing: false,
+      interaction: { intersect: false, mode: 'index' },
+      plugins: {
+        legend: { labels: { color: '#91abc4', usePointStyle: true, boxWidth: 10, padding: 18 } },
+        tooltip: {
+          backgroundColor: '#10253b', borderColor: '#294763', borderWidth: 1,
+          titleColor: '#b7d8ee', bodyColor: '#a9c9e8',
+          callbacks: { label: c => ` ${c.dataset.label}: ${fmt(c.parsed.y, c.dataset.yAxisID === 'y2' ? 0 : 1)}${c.dataset.yAxisID === 'y2' ? ' %' : ' °C'}` },
+        },
+      },
+      scales: {
+        x: { type: 'time', min: from, max: to, grid: { color: 'rgba(101,139,173,.12)' },
+          border: { color: '#294763' }, ticks: { color: '#7898b6', maxTicksLimit: 8, maxRotation: 0 } },
+        y: { min: yMin, max: yMax, grid: { color: 'rgba(101,139,173,.12)' }, border: { color: '#294763' },
+          ticks: { color: '#7898b6', callback: v => `${v} °C` } },
+        y2: { position: 'right', min: 0, max: 100, grid: { drawOnChartArea: false }, border: { color: '#294763' },
+          ticks: { color: '#7898b6', stepSize: 20, callback: v => `${v} %` } },
+      },
+    },
+  };
+  if (liveCharts[idx]) {
+    liveCharts[idx].data = config.data;
+    liveCharts[idx].options = config.options;
+    liveCharts[idx].update();
+  } else {
+    liveCharts[idx] = new Chart(slide.querySelector('canvas').getContext('2d'), config);
+  }
+}
+
+document.addEventListener('click', event => {
+  const button = event.target.closest('[data-heat-range]');
+  if (!button) return;
+  heatRange = button.dataset.heatRange;
+  try { localStorage.setItem(HEAT_RANGE_KEY, heatRange); } catch (e) { /* egal */ }
+  refreshLiveRoomTemperature();
+});
+
 async function decryptLiveEnc(enc) {
   if (!liveKeyCache || liveKeyCache.salt !== enc.salt || liveKeyCache.pw !== liveLockPassword) {
     liveKeyCache = {
@@ -1087,6 +1273,10 @@ async function applyLive(json) {
       added += mergeLivePoints(sensor, module, points);
     }));
   merge(json.data);
+  if (json.heating_enc && liveLockPassword) {
+    try { added += mergeHeat(await decryptLiveEnc(json.heating_enc)); }
+    catch (error) { console.warn('Live-Heizungsdaten nicht entschlüsselbar:', error); }
+  }
   if (json.locked_enc && liveLockPassword) {
     try { merge(await decryptLiveEnc(json.locked_enc)); }
     catch (error) { console.warn('Live-Innenraumdaten nicht entschlüsselbar:', error); }
@@ -1230,7 +1420,8 @@ function buildLiveSelectors() {
     pages.appendChild(liveChoice(
       definition.label, 'page', definition.key, Boolean(liveSettings.pages[definition.key])));
   });
-  [['overview', 'Übersicht'], ['world', 'Weltzeit']].forEach(([key, label]) => {
+  [['overview', 'Übersicht'], ['world', 'Weltzeit'],
+    ...(PAYLOAD.heating_rooms?.length ? [['heating', 'Heizung']] : [])].forEach(([key, label]) => {
     pages.appendChild(liveChoice(label, 'page', key, liveSettings.pages[key] !== false));
   });
   PAYLOAD.sensors.forEach(sensor => {
@@ -1340,6 +1531,10 @@ function renderLiveCarousel() {
       }
     });
   });
+  if (liveSettings.pages.heating !== false) {
+    (PAYLOAD.heating_rooms || []).filter(heatRoomVisible).forEach(room =>
+      livePages.push({ module: room, type: 'heating', label: 'Heizung' }));
+  }
   liveSettings.pages.compare.forEach(comparison => {
     const isSensor = comparison.startsWith('sensor:');
     const type = isSensor ? 'sensor' : 'compare';
@@ -1418,6 +1613,7 @@ function renderLiveCarousel() {
     button.setAttribute('aria-pressed', String(index === 0));
     const pageShort = page.type === 'overview' ? 'Übersicht'
       : page.type === 'world' ? 'Weltzeit'
+        : page.type === 'heating' ? 'Heizung'
         : LIVE_PAGE_DEFS.find(definition => definition.key === page.type)?.short ||
           (page.type === 'compare' ? page.label.replace(LIVE_COMPARISON_PREFIX, '')
             : page.sensor === 'Noise' ? 'dB'
@@ -1453,6 +1649,7 @@ function escapeLiveHtml(value) {
 function liveSlideMarkup(page, index) {
   if (page.type === 'overview') return overviewMarkup();
   if (page.type === 'world') return worldMarkup();
+  if (page.type === 'heating') return heatingMarkup(page, index);
   const comparison = page.type === 'compare' ||
     (page.type === 'sensor' && page.module === 'Alle Räume');
   const title = comparison ? escapeLiveHtml(page.label.replace(LIVE_COMPARISON_PREFIX, ''))
@@ -2695,6 +2892,10 @@ async function unlockIndoor(inputId = 'indoorPwInput', messageId = 'indoorLockMs
       });
     });
     liveLockPassword = pw;
+    if (PAYLOAD.heating_enc) {
+      try { mergeHeat(await decryptLiveEnc(PAYLOAD.heating_enc)); }
+      catch (error) { console.warn('Heizungsdaten nicht entschlüsselbar:', error); }
+    }
     if (lastLiveJson) await applyLive(lastLiveJson);
     FLAT = buildFlat();
     pwInput.value = '';
@@ -3484,6 +3685,7 @@ function refreshLiveRoomTemperature() {
     if (!slide) return;
     if (page.type === 'overview') { updateOverviewValues(slide); updateOverviewAstro(slide, true); return; }
     if (page.type === 'world') { return; }
+    if (page.type === 'heating') { updateHeatingSlide(slide, page); return; }
     const lock = slide.querySelector('[data-live-lock]');
     if (page.type === 'compare' ||
         (page.type === 'sensor' && page.module === 'Alle Räume')) {
