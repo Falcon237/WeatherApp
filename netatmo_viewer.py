@@ -445,6 +445,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .heat-range button { padding:5px 12px; border:1px solid #294763; border-radius:8px; background:#0c1c2d; color:#91abc4; cursor:pointer; font:inherit; font-size:clamp(11px,1vw,14px); }
   .heat-range button.active { background:#1c4263; color:#d3e6f6; border-color:#4d91be; }
   @media (max-width:700px) { .heat-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+  .heat-control { display:flex; flex-wrap:wrap; align-items:center; gap:10px; flex-shrink:0; color:#91abc4; font-size:clamp(12px,1.1vw,15px); }
+  .heat-control[hidden] { display:none; }
+  .live-page-panel[data-heat-room] { overflow-y:auto; scrollbar-width:thin; }
+  .heat-control button { min-width:44px; min-height:40px; padding:6px 14px; border:1px solid #527fa3; border-radius:8px; background:#183650; color:#d3e6f6; cursor:pointer; font:inherit; }
+  .heat-control button:disabled { opacity:.5; cursor:default; }
+  .heat-control output { min-width:4.5em; text-align:center; color:#d3e6f6; font-size:clamp(20px,2.2vw,30px); font-variant-numeric:tabular-nums; }
+  @media (max-width:700px) { .heat-control { gap:6px; } .heat-control > span:first-child { display:none; } .heat-control button { padding:6px 10px; } .heat-control output { min-width:4em; } }
   .live-analysis-grid { flex:1; min-height:0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); grid-template-rows:repeat(2,minmax(0,1fr)); gap:clamp(10px,1.8vw,24px); }
   .live-analysis-card { display:flex; flex-direction:column; justify-content:center; gap:8px; min-width:0; padding:clamp(12px,2vw,26px); border:1px solid #294763; border-radius:14px; background:linear-gradient(145deg,#122b42,#0c1c2d); }
   .live-analysis-card .label { color:#87a9c8; font-size:clamp(11px,1.15vw,16px); letter-spacing:.07em; text-transform:uppercase; }
@@ -1130,8 +1137,17 @@ function heatingMarkup(page, index) {
   const ranges = HEAT_RANGES.map(([key, label]) =>
     `<button type="button" data-heat-range="${key}" class="${key === heatRange ? 'active' : ''}">${label}</button>`).join('');
   const locked = !!PAYLOAD.heating_enc;
-  return `<section class="live-page-panel">
+  return `<section class="live-page-panel" data-heat-room="${escapeLiveHtml(page.module)}">
     <div class="live-page-head"><div><div class="live-room-kicker"></div><h2>Heizung</h2></div><div class="heat-range">${ranges}</div></div>
+    <div class="heat-control" data-heat-control hidden>
+      <span>Wunschtemperatur</span>
+      <button type="button" data-heat-step="-0.5" aria-label="0,5 Grad kälter">−</button>
+      <output data-heat-target></output>
+      <button type="button" data-heat-step="0.5" aria-label="0,5 Grad wärmer">+</button>
+      <button type="button" data-heat-send="manual">Für ${HEAT_SET_HOURS} h setzen</button>
+      <button type="button" data-heat-send="home">Zurück zum Zeitplan</button>
+      <span data-heat-msg role="status" aria-live="polite"></span>
+    </div>
     <div class="heat-stats">
       <div class="heat-stat" style="--c:#5b8def"><span class="label">Innen</span><span class="value" data-heat="temperature">—</span><span class="detail" data-heat-detail="temperature"></span></div>
       <div class="heat-stat" style="--c:#f26b6b"><span class="label">Soll</span><span class="value" data-heat="setpoint">—</span><span class="detail" data-heat-detail="setpoint"></span></div>
@@ -1153,6 +1169,9 @@ function updateHeatingSlide(slide, page) {
   const data = HEAT[page.module];
   const has = data && (data.temperature.length || data.setpoint.length);
   lock.hidden = Boolean(has);
+  const controlRow = slide.querySelector('[data-heat-control]');
+  controlRow.hidden = !(has && heatControl?.rooms?.[page.module]);
+  if (!controlRow.hidden) renderHeatTarget(controlRow, page.module);
   slide.querySelectorAll('[data-heat-range]').forEach(button =>
     button.classList.toggle('active', button.dataset.heatRange === heatRange));
   const idx = livePages.indexOf(page);
@@ -1247,6 +1266,84 @@ document.addEventListener('click', event => {
   refreshLiveRoomTemperature();
 });
 
+/* ── Solltemperatur setzen (Browser → Netatmo, Zugang kommt verschlüsselt aus live.json) ── */
+const HEAT_SET_URL = 'https://api.netatmo.com/api/setroomthermpoint';
+const HEAT_SET_HOURS = 3;
+let heatControl = null;   // { token, expires, rooms } – nur im Arbeitsspeicher, nach Entsperren
+const heatTargets = {};   // { Raum: { value, ts } } – eigene Wahl, 10 min lang angezeigt
+
+function heatTarget(room) {
+  const chosen = heatTargets[room];
+  if (chosen && Date.now() - chosen.ts < 10 * 60 * 1000) return chosen.value;
+  const setpoints = HEAT[room]?.setpoint || [];
+  const current = setpoints.length ? setpoints[setpoints.length - 1][1] : 20;
+  return Math.min(30, Math.max(7, Math.round(current * 2) / 2));
+}
+
+function formatHeatDegrees(value) {
+  return `${value.toLocaleString('de-DE', { minimumFractionDigits: 1 })} °C`;
+}
+
+function renderHeatTarget(container, room) {
+  container.querySelector('[data-heat-target]').textContent = formatHeatDegrees(heatTarget(room));
+}
+
+async function sendHeat(panel, room, mode) {
+  const message = panel.querySelector('[data-heat-msg]');
+  const buttons = panel.querySelectorAll('[data-heat-send], [data-heat-step]');
+  const value = heatTarget(room);
+  const end = Math.floor(Date.now() / 1000) + HEAT_SET_HOURS * 3600;
+  const post = () => {
+    const body = new URLSearchParams({ ...heatControl.rooms[room], mode });
+    if (mode === 'manual') { body.set('temp', value); body.set('endtime', end); }
+    return fetch(HEAT_SET_URL, { method: 'POST', body,
+      headers: { Authorization: `Bearer ${heatControl.token}` } });
+  };
+  buttons.forEach(button => { button.disabled = true; });
+  message.textContent = 'Sende …';
+  try {
+    if (heatControl.expires < Date.now()) await pollLiveFeed();
+    let response = await post();
+    if (response.status === 401 || response.status === 403) {
+      const used = heatControl.token;
+      await pollLiveFeed();   // Zugang wurde evtl. gerade erneuert
+      if (heatControl.token !== used) response = await post();
+    }
+    if (!response.ok) {
+      const error = (await response.json().catch(() => null))?.error;
+      if (error?.code === 13 || /scope/i.test(error?.message || '')) {
+        throw new Error('Der Netatmo-Token braucht den Bereich „write_thermostat“.');
+      }
+      throw new Error(error?.message || `HTTP ${response.status}`);
+    }
+    if (mode === 'manual') {
+      heatTargets[room] = { value, ts: Date.now() };
+      const until = new Date(end * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+      message.textContent = `✅ ${formatHeatDegrees(value)} bis ${until} Uhr. Anzeige folgt in ein paar Minuten.`;
+    } else {
+      delete heatTargets[room];
+      message.textContent = '✅ Zeitplan gilt wieder. Anzeige folgt in ein paar Minuten.';
+    }
+  } catch (error) {
+    message.textContent = `❌ Nicht gesetzt: ${error.message}`;
+  } finally {
+    buttons.forEach(button => { button.disabled = false; });
+  }
+}
+
+document.addEventListener('click', event => {
+  const button = event.target.closest('[data-heat-step], [data-heat-send]');
+  if (!button) return;
+  const panel = button.closest('[data-heat-room]');
+  const room = panel.dataset.heatRoom;
+  if (!livePaused) toggleLivePause();   // sonst blättert das Karussell beim Einstellen weiter
+  if (!heatControl?.rooms?.[room]) return;
+  if (button.dataset.heatSend) { sendHeat(panel, room, button.dataset.heatSend); return; }
+  const value = Math.min(30, Math.max(7, heatTarget(room) + Number(button.dataset.heatStep)));
+  heatTargets[room] = { value, ts: Date.now() };
+  renderHeatTarget(panel, room);
+});
+
 async function decryptLiveEnc(enc) {
   if (!liveKeyCache || liveKeyCache.salt !== enc.salt || liveKeyCache.pw !== liveLockPassword) {
     liveKeyCache = {
@@ -1276,6 +1373,13 @@ async function applyLive(json) {
   if (json.heating_enc && liveLockPassword) {
     try { added += mergeHeat(await decryptLiveEnc(json.heating_enc)); }
     catch (error) { console.warn('Live-Heizungsdaten nicht entschlüsselbar:', error); }
+  }
+  if (json.control_enc && liveLockPassword) {
+    try {
+      const first = !heatControl;
+      heatControl = await decryptLiveEnc(json.control_enc);
+      if (first) added += 1;   // Seite einmal neu zeichnen, damit die Regler erscheinen
+    } catch (error) { console.warn('Heizungssteuerung nicht entschlüsselbar:', error); }
   }
   if (json.locked_enc && liveLockPassword) {
     try { merge(await decryptLiveEnc(json.locked_enc)); }

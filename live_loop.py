@@ -132,7 +132,8 @@ def poll(access_token: str, store: dict) -> int:
     return added
 
 
-def build_live(store: dict, heat_store: dict | None = None) -> dict:
+def build_live(store: dict, heat_store: dict | None = None,
+               control: dict | None = None) -> dict:
     now_ms = int(time.time() * 1000)
     cutoff = now_ms - KEEP_MS
     chart: dict = {}
@@ -157,6 +158,11 @@ def build_live(store: dict, heat_store: dict | None = None) -> dict:
         if password:
             out['heating_enc'] = password_lock.encrypt_json(
                 heat_store, password, salt=live_salt())
+    if control:
+        password = password_lock.get_viewer_password()
+        if password:
+            out['control_enc'] = password_lock.encrypt_json(
+                control, password, salt=live_salt())
     return out
 
 
@@ -210,6 +216,7 @@ def main() -> None:
     heat_rooms: list = []
     heat_store: dict = {}
     heat_ok = True
+    published_token = ''
     while True:
         started = time.time()
         try:
@@ -227,8 +234,12 @@ def main() -> None:
                     print(f'Heizung übersprungen: {problem}', flush=True)
                 except Exception as exc:  # noqa: BLE001  (Heizung darf Wetterdaten nie stoppen)
                     print(f'WARNUNG Heizung: {type(exc).__name__}: {exc}', flush=True)
-            if added or first:
-                publish(build_live(store, heat_store))
+            # Auch bei neuem Token veröffentlichen, sonst kann die Seite nicht steuern
+            if added or first or token != published_token:
+                control = (heating.control_data(heat_rooms, token, auth.expires_at)
+                           if heat_rooms else None)
+                publish(build_live(store, heat_store, control))
+                published_token = token
                 first = False
             print(f'Runde ok: {added} neue Punkte.', flush=True)
             failures = 0

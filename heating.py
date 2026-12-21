@@ -182,6 +182,17 @@ def poll_status(api_get, token: str, rooms: list[dict], store: dict) -> int:
     return added
 
 
+def control_data(rooms: list[dict], access_token: str, expires_at: float) -> dict:
+    """Was die Website zum Setzen der Solltemperatur braucht (nur verschlüsselt
+    veröffentlichen!). Zum Schreiben braucht das Token ``write_thermostat``."""
+    return {
+        'token': access_token,
+        'expires': int(expires_at * 1000),
+        'rooms': {r['name']: {'home_id': r['home_id'], 'room_id': r['room_id']}
+                  for r in rooms},
+    }
+
+
 def trim(store: dict, keep_ms: int) -> None:
     cutoff = int(time.time() * 1000) - keep_ms
     for entry in store.values():
