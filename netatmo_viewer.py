@@ -445,14 +445,18 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .heat-range button { padding:5px 12px; border:1px solid #294763; border-radius:8px; background:#0c1c2d; color:#91abc4; cursor:pointer; font:inherit; font-size:clamp(11px,1vw,14px); }
   .heat-range button.active { background:#1c4263; color:#d3e6f6; border-color:#4d91be; }
   @media (max-width:700px) { .heat-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-  .heat-control { display:flex; flex-wrap:wrap; align-items:center; gap:10px; flex-shrink:0; color:#91abc4; font-size:clamp(12px,1.1vw,15px); }
+  .heat-control { display:flex; flex-wrap:wrap; align-items:center; gap:6px; flex-shrink:0; color:#91abc4; font-size:13px; }
   .heat-control[hidden] { display:none; }
   .live-page-panel[data-heat-room] { overflow-y:auto; scrollbar-width:thin; }
-  .heat-control button { min-width:44px; min-height:40px; padding:6px 14px; border:1px solid #527fa3; border-radius:8px; background:#183650; color:#d3e6f6; cursor:pointer; font:inherit; }
-  .heat-control select { min-height:40px; padding:6px 8px; border:1px solid #355777; border-radius:8px; background:#0d1d30; color:#d3e6f6; font:inherit; }
+  .heat-control button, .heat-control input, .heat-control select { height:30px; border:1px solid #355777; border-radius:6px; background:#0d1d30; color:#d3e6f6; font:inherit; }
+  .heat-control button { min-width:30px; padding:0 10px; border-color:#527fa3; background:#183650; cursor:pointer; }
   .heat-control button:disabled { opacity:.5; cursor:default; }
-  .heat-control output { min-width:4.5em; text-align:center; color:#d3e6f6; font-size:clamp(20px,2.2vw,30px); font-variant-numeric:tabular-nums; }
-  @media (max-width:700px) { .heat-control { gap:6px; } .heat-control > span:first-child { display:none; } .heat-control button { padding:6px 10px; } .heat-control output { min-width:4em; } }
+  .heat-control input { width:3.8em; padding:0 6px; text-align:center; font-variant-numeric:tabular-nums; }
+  .heat-control input[data-heat-target] { font-size:16px; font-weight:600; }
+  .heat-combo { display:inline-flex; }
+  .heat-combo input { width:3em; border-radius:6px 0 0 6px; }
+  .heat-combo select { width:24px; border-left:0; border-radius:0 6px 6px 0; cursor:pointer; }
+  @media (max-width:700px) { .heat-control > span:first-child { display:none; } .heat-control button, .heat-control input, .heat-control select { height:34px; } .heat-control input { font-size:16px; } }
   .live-analysis-grid { flex:1; min-height:0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); grid-template-rows:repeat(2,minmax(0,1fr)); gap:clamp(10px,1.8vw,24px); }
   .live-analysis-card { display:flex; flex-direction:column; justify-content:center; gap:8px; min-width:0; padding:clamp(12px,2vw,26px); border:1px solid #294763; border-radius:14px; background:linear-gradient(145deg,#122b42,#0c1c2d); }
   .live-analysis-card .label { color:#87a9c8; font-size:clamp(11px,1.15vw,16px); letter-spacing:.07em; text-transform:uppercase; }
@@ -1143,10 +1147,16 @@ function heatingMarkup(page, index) {
     <div class="heat-control" data-heat-control hidden>
       <span>Wunschtemperatur</span>
       <button type="button" data-heat-step="-0.5" aria-label="0,5 Grad kälter">−</button>
-      <output data-heat-target></output>
+      <input type="text" inputmode="decimal" data-heat-target aria-label="Wunschtemperatur in °C" autocomplete="off">
       <button type="button" data-heat-step="0.5" aria-label="0,5 Grad wärmer">+</button>
-      <label>für <select data-heat-hours aria-label="Gültigkeit">${HEAT_HOUR_CHOICES.map(h =>
-        `<option value="${h}"${h === heatHours ? ' selected' : ''}>${h} h</option>`).join('')}</select></label>
+      <span>°C</span>
+      <span>für</span>
+      <span class="heat-combo">
+        <input type="text" inputmode="decimal" data-heat-hours value="${formatHeatHours(heatHours)}" aria-label="Gültigkeit in Stunden" autocomplete="off">
+        <select data-heat-hours-pick aria-label="Gültigkeit auswählen"><option value="" hidden></option>${HEAT_HOUR_CHOICES.map(h =>
+          `<option value="${h}">${h} h</option>`).join('')}</select>
+      </span>
+      <span>h</span>
       <button type="button" data-heat-send="manual">Setzen</button>
       <button type="button" data-heat-send="home">Zurück zum Zeitplan</button>
       <span data-heat-msg role="status" aria-live="polite"></span>
@@ -1351,8 +1361,33 @@ function formatHeatDegrees(value) {
   return `${value.toLocaleString('de-DE', { minimumFractionDigits: 1 })} °C`;
 }
 
+function formatHeatNumber(value) {
+  return value.toLocaleString('de-DE', { minimumFractionDigits: 1 });
+}
+
+function formatHeatHours(value) {
+  return value.toLocaleString('de-DE');
+}
+
+/* Liest eine eingetippte Zahl („21,5“ oder „21.5“); NaN, wenn es keine ist. */
+function parseHeatInput(text) {
+  const clean = text.trim().replace(',', '.');
+  return clean ? Number(clean) : NaN;
+}
+
+/* Auf halbe Schritte runden und in die Grenzen setzen. */
+function limitHeat(value, min, max) {
+  return Math.min(max, Math.max(min, Math.round(value * 2) / 2));
+}
+
 function renderHeatTarget(container, room) {
-  container.querySelector('[data-heat-target]').textContent = formatHeatDegrees(heatTarget(room));
+  const input = container.querySelector('[data-heat-target]');
+  if (input !== document.activeElement) input.value = formatHeatNumber(heatTarget(room));  // Tippen nicht stören
+}
+
+function setHeatHours(value) {
+  heatHours = value;
+  document.querySelectorAll('[data-heat-hours]').forEach(input => { input.value = formatHeatHours(value); });
 }
 
 async function sendHeat(panel, room, mode) {
@@ -1407,19 +1442,46 @@ document.addEventListener('click', event => {
   if (!livePaused) toggleLivePause();   // sonst blättert das Karussell beim Einstellen weiter
   if (!heatControl?.rooms?.[room]) return;
   if (button.dataset.heatSend) { sendHeat(panel, room, button.dataset.heatSend); return; }
-  const value = Math.min(30, Math.max(7, heatTarget(room) + Number(button.dataset.heatStep)));
+  const value = limitHeat(heatTarget(room) + Number(button.dataset.heatStep), 7, 30);
   heatTargets[room] = { value, ts: Date.now() };
   renderHeatTarget(panel, room);
 });
 
+/* Eintippen: gültige Werte sofort merken, beim Verlassen des Felds runden und begrenzen. */
+document.addEventListener('input', event => {
+  const field = event.target;
+  if (field.matches('[data-heat-target]')) {
+    const value = parseHeatInput(field.value);
+    if (value >= 7 && value <= 30) {
+      heatTargets[field.closest('[data-heat-room]').dataset.heatRoom] = { value: limitHeat(value, 7, 30), ts: Date.now() };
+    }
+  } else if (field.matches('[data-heat-hours]')) {
+    const value = parseHeatInput(field.value);
+    if (value >= 0.5 && value <= 72) heatHours = limitHeat(value, 0.5, 72);
+  }
+});
 document.addEventListener('change', event => {
-  const select = event.target.closest('[data-heat-hours]');
-  if (!select) return;
-  heatHours = Number(select.value);
-  document.querySelectorAll('[data-heat-hours]').forEach(other => { other.value = select.value; });
+  const field = event.target;
+  if (field.matches('[data-heat-target]')) {
+    const room = field.closest('[data-heat-room]').dataset.heatRoom;
+    const value = parseHeatInput(field.value);
+    if (Number.isFinite(value)) heatTargets[room] = { value: limitHeat(value, 7, 30), ts: Date.now() };
+    field.value = formatHeatNumber(heatTarget(room));
+  } else if (field.matches('[data-heat-hours]')) {
+    const value = parseHeatInput(field.value);
+    setHeatHours(Number.isFinite(value) ? limitHeat(value, 0.5, 72) : heatHours);
+  } else if (field.matches('[data-heat-hours-pick]')) {
+    setHeatHours(Number(field.value));
+    field.value = '';   // damit derselbe Eintrag erneut wählbar ist
+  }
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Enter' && event.target.matches?.('.heat-control input')) event.target.blur();
 });
 document.addEventListener('focusin', event => {
-  if (event.target.closest('[data-heat-hours]') && !livePaused) toggleLivePause();
+  if (!event.target.closest('.heat-control')) return;
+  if (!livePaused) toggleLivePause();
+  if (event.target.matches('input')) event.target.select();   // direkt überschreiben
 });
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && heatControl) pollLiveFeed();   // z. B. zurück aus der Netatmo-App
