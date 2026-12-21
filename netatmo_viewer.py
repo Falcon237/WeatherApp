@@ -449,6 +449,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .heat-control[hidden] { display:none; }
   .live-page-panel[data-heat-room] { overflow-y:auto; scrollbar-width:thin; }
   .heat-control button { min-width:44px; min-height:40px; padding:6px 14px; border:1px solid #527fa3; border-radius:8px; background:#183650; color:#d3e6f6; cursor:pointer; font:inherit; }
+  .heat-control select { min-height:40px; padding:6px 8px; border:1px solid #355777; border-radius:8px; background:#0d1d30; color:#d3e6f6; font:inherit; }
   .heat-control button:disabled { opacity:.5; cursor:default; }
   .heat-control output { min-width:4.5em; text-align:center; color:#d3e6f6; font-size:clamp(20px,2.2vw,30px); font-variant-numeric:tabular-nums; }
   @media (max-width:700px) { .heat-control { gap:6px; } .heat-control > span:first-child { display:none; } .heat-control button { padding:6px 10px; } .heat-control output { min-width:4em; } }
@@ -1144,7 +1145,9 @@ function heatingMarkup(page, index) {
       <button type="button" data-heat-step="-0.5" aria-label="0,5 Grad kälter">−</button>
       <output data-heat-target></output>
       <button type="button" data-heat-step="0.5" aria-label="0,5 Grad wärmer">+</button>
-      <button type="button" data-heat-send="manual">Für ${HEAT_SET_HOURS} h setzen</button>
+      <label>für <select data-heat-hours aria-label="Gültigkeit">${HEAT_HOUR_CHOICES.map(h =>
+        `<option value="${h}"${h === heatHours ? ' selected' : ''}>${h} h</option>`).join('')}</select></label>
+      <button type="button" data-heat-send="manual">Setzen</button>
       <button type="button" data-heat-send="home">Zurück zum Zeitplan</button>
       <span data-heat-msg role="status" aria-live="polite"></span>
     </div>
@@ -1194,10 +1197,11 @@ function updateHeatingSlide(slide, page) {
     slide.querySelector(`[data-heat="${key}"]`).innerHTML = text;
     slide.querySelector(`[data-heat-detail="${key}"]`).textContent = detail || '';
   };
-  const t = last(data.temperature), sp = last(data.setpoint), pw = last(data.power), ou = last(outdoorAll);
+  const current = heatCurrent(page.module);
+  const t = last(data.temperature), sp = current ? [current.ts, current.setpoint] : last(data.setpoint), pw = last(data.power), ou = last(outdoorAll);
   setText('temperature', t ? `${fmt(t[1])}<small>°C</small>` : '—',
     t && sp ? (t[1] - sp[1] >= 0 ? `${fmt(t[1] - sp[1])} °C über Soll` : `${fmt(sp[1] - t[1])} °C unter Soll`) : '');
-  setText('setpoint', sp ? `${fmt(sp[1])}<small>°C</small>` : '—', '');
+  setText('setpoint', sp ? `${fmt(sp[1])}<small>°C</small>` : '—', describeHeatStatus(current));
   setText('power', pw ? `${fmt(pw[1], 0)}<small>%</small>` : '—',
     pw ? (pw[1] > 0 ? 'Ventil heizt' : 'Ventil zu') : 'keine Angabe');
   setText('outdoor', ou ? `${fmt(ou[1])}<small>°C</small>` : '—', '');
@@ -1268,15 +1272,78 @@ document.addEventListener('click', event => {
 
 /* ── Solltemperatur setzen (Browser → Netatmo, Zugang kommt verschlüsselt aus live.json) ── */
 const HEAT_SET_URL = 'https://api.netatmo.com/api/setroomthermpoint';
-const HEAT_SET_HOURS = 3;
+const HEAT_STATUS_URL = 'https://api.netatmo.com/api/homestatus';
+const HEAT_HOUR_CHOICES = [1, 2, 3, 6, 8, 12, 24];
+const HEAT_MODE_LABELS = { manual: 'Manuell', schedule: 'Zeitplan', home: 'Zeitplan',
+  away: 'Abwesend', hg: 'Frostschutz', max: 'Maximal', off: 'Aus' };
+let heatHours = 12;       // Gültigkeit einer gesetzten Temperatur
 let heatControl = null;   // { token, expires, rooms } – nur im Arbeitsspeicher, nach Entsperren
-const heatTargets = {};   // { Raum: { value, ts } } – eigene Wahl, 10 min lang angezeigt
+const heatTargets = {};   // { Raum: { value, ts } } – gewählt, noch nicht gesendet
+const heatStatus = {};    // { Raum: { setpoint, mode, end, ts } } – was laut Netatmo gerade gilt
+let heatStatusEpoch = 0;  // verwirft Antworten, die vor dem letzten Senden angefragt wurden
+
+function heatCurrent(room) {
+  const status = heatStatus[room];
+  return status && Date.now() - status.ts < 3 * 60 * 1000 ? status : null;
+}
+
+function formatHeatEnd(end) {
+  const date = new Date(end * 1000);
+  const day = date.toDateString() === new Date().toDateString() ? '' : 'morgen ';
+  return `${day}${date.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr`;
+}
+
+function describeHeatStatus(status) {
+  if (!status) return '';
+  const label = HEAT_MODE_LABELS[status.mode] || status.mode || '';
+  return status.mode === 'manual' && status.end ? `${label} bis ${formatHeatEnd(status.end)}` : label;
+}
+
+/* Übernimmt den Netatmo-Stand (er gewinnt immer); true, wenn sich etwas geändert hat. */
+function applyHeatStatus(room, status) {
+  const previous = heatStatus[room];
+  const changed = !previous || ['setpoint', 'mode', 'end'].some(key => previous[key] !== status[key]);
+  if (previous && changed) delete heatTargets[room];
+  heatStatus[room] = status;
+  const series = HEAT[room]?.setpoint;
+  if (series?.length && series[series.length - 1][1] !== status.setpoint) {
+    mergeHeat({ [room]: { setpoint: [[status.ts, status.setpoint]] } });
+  }
+  return changed;
+}
+
+/* Liest den aktuellen Stand direkt bei Netatmo (Änderungen aus der App, am Ventil, …). */
+async function refreshHeatStatus() {
+  if (!heatControl || document.hidden) return;
+  const epoch = heatStatusEpoch;
+  const entries = Object.entries(heatControl.rooms);
+  let changed = false;
+  try {
+    await Promise.all([...new Set(entries.map(([, ids]) => ids.home_id))].map(async home => {
+      const response = await fetch(`${HEAT_STATUS_URL}?home_id=${encodeURIComponent(home)}`,
+        { cache: 'no-store', headers: { Authorization: `Bearer ${heatControl.token}` } });
+      if (!response.ok) return;
+      const rooms = (await response.json()).body?.home?.rooms || [];
+      if (epoch !== heatStatusEpoch) return;
+      entries.forEach(([name, ids]) => {
+        const room = ids.home_id === home && rooms.find(item => item.id === ids.room_id);
+        if (!room || room.therm_setpoint_temperature == null) return;
+        changed = applyHeatStatus(name, {
+          setpoint: room.therm_setpoint_temperature, mode: room.therm_setpoint_mode,
+          end: room.therm_setpoint_end_time, ts: Date.now(),
+        }) || changed;
+      });
+    }));
+  } catch (error) { console.warn('Heizungsstatus nicht abrufbar:', error); }
+  if (changed) refreshLiveRoomTemperature();
+}
 
 function heatTarget(room) {
   const chosen = heatTargets[room];
   if (chosen && Date.now() - chosen.ts < 10 * 60 * 1000) return chosen.value;
   const setpoints = HEAT[room]?.setpoint || [];
-  const current = setpoints.length ? setpoints[setpoints.length - 1][1] : 20;
+  const current = heatCurrent(room)?.setpoint
+    ?? (setpoints.length ? setpoints[setpoints.length - 1][1] : 20);
   return Math.min(30, Math.max(7, Math.round(current * 2) / 2));
 }
 
@@ -1292,7 +1359,7 @@ async function sendHeat(panel, room, mode) {
   const message = panel.querySelector('[data-heat-msg]');
   const buttons = panel.querySelectorAll('[data-heat-send], [data-heat-step]');
   const value = heatTarget(room);
-  const end = Math.floor(Date.now() / 1000) + HEAT_SET_HOURS * 3600;
+  const end = Math.floor(Date.now() / 1000) + heatHours * 3600;
   const post = () => {
     const body = new URLSearchParams({ ...heatControl.rooms[room], mode });
     if (mode === 'manual') { body.set('temp', value); body.set('endtime', end); }
@@ -1301,6 +1368,7 @@ async function sendHeat(panel, room, mode) {
   };
   buttons.forEach(button => { button.disabled = true; });
   message.textContent = 'Sende …';
+  heatStatusEpoch += 1;
   try {
     if (heatControl.expires < Date.now()) await pollLiveFeed();
     let response = await post();
@@ -1316,14 +1384,14 @@ async function sendHeat(panel, room, mode) {
       }
       throw new Error(error?.message || `HTTP ${response.status}`);
     }
-    if (mode === 'manual') {
-      heatTargets[room] = { value, ts: Date.now() };
-      const until = new Date(end * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-      message.textContent = `✅ ${formatHeatDegrees(value)} bis ${until} Uhr. Anzeige folgt in ein paar Minuten.`;
-    } else {
-      delete heatTargets[room];
-      message.textContent = '✅ Zeitplan gilt wieder. Anzeige folgt in ein paar Minuten.';
-    }
+    delete heatTargets[room];
+    heatStatusEpoch += 1;
+    if (mode === 'manual') applyHeatStatus(room, { setpoint: value, mode, end, ts: Date.now() });
+    else delete heatStatus[room];
+    message.textContent = '✅ Gesendet';
+    setTimeout(() => { if (message.textContent === '✅ Gesendet') message.textContent = ''; }, 5000);
+    refreshLiveRoomTemperature();
+    setTimeout(refreshHeatStatus, 4000);   // Bestätigung von Netatmo holen
   } catch (error) {
     message.textContent = `❌ Nicht gesetzt: ${error.message}`;
   } finally {
@@ -1342,6 +1410,19 @@ document.addEventListener('click', event => {
   const value = Math.min(30, Math.max(7, heatTarget(room) + Number(button.dataset.heatStep)));
   heatTargets[room] = { value, ts: Date.now() };
   renderHeatTarget(panel, room);
+});
+
+document.addEventListener('change', event => {
+  const select = event.target.closest('[data-heat-hours]');
+  if (!select) return;
+  heatHours = Number(select.value);
+  document.querySelectorAll('[data-heat-hours]').forEach(other => { other.value = select.value; });
+});
+document.addEventListener('focusin', event => {
+  if (event.target.closest('[data-heat-hours]') && !livePaused) toggleLivePause();
+});
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && heatControl) pollLiveFeed();   // z. B. zurück aus der Netatmo-App
 });
 
 async function decryptLiveEnc(enc) {
@@ -1378,7 +1459,10 @@ async function applyLive(json) {
     try {
       const first = !heatControl;
       heatControl = await decryptLiveEnc(json.control_enc);
-      if (first) added += 1;   // Seite einmal neu zeichnen, damit die Regler erscheinen
+      if (first) {
+        added += 1;            // Seite einmal neu zeichnen, damit die Regler erscheinen
+        refreshHeatStatus();
+      }
     } catch (error) { console.warn('Heizungssteuerung nicht entschlüsselbar:', error); }
   }
   if (json.locked_enc && liveLockPassword) {
@@ -1417,6 +1501,7 @@ async function pollLiveFeed() {
   } catch (error) {
     status.textContent = `Live-Abruf fehlgeschlagen (${error.message}) – nächster Versuch in 30 s`;
   }
+  refreshHeatStatus();
 }
 
 const LIVE_RESUME_KEY = 'netatmo-live-resume';

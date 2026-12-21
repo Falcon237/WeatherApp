@@ -19,7 +19,9 @@ zurückschreiben kann.
 ## Heizung steuern
 
 Nach dem Entsperren mit dem Innenraum-Passwort lässt sich auf der Heizungsseite
-jedes Raums eine Wunschtemperatur für 3 Stunden setzen. Dafür muss
+jedes Raums eine Wunschtemperatur setzen (Gültigkeit wählbar, Standard 12 h).
+Die Seite fragt den gültigen Stand direkt bei Netatmo ab; spätere Änderungen in
+der Netatmo-App oder am Ventil gewinnen. Dafür muss
 `NETATMO_REFRESH_TOKEN` die Bereiche `read_station`, `read_thermostat` und
 `write_thermostat` haben. Die Live-Schleife legt den kurzlebigen Netatmo-Zugang
 verschlüsselt in `live.json` ab; die Steuerung geht daher nur, solange sie läuft.
